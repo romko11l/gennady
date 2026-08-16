@@ -6,7 +6,7 @@ product
 
 ## 1. Vision & Primary Goal
 
-CLI-модуль с командами для AI-агентов. Команды: `lint` (трёхслойная валидация TypeScript-файлов и директорий с рекурсивным обходом), `alt-opinion` (альтернативные мнения от AI-моделей на переданный артефакт с опциональным синтезом), `cat` (сбор содержимого файлов в XML/MD для AI-агентов с поддержкой локальных файлов и удалённых через `--url`), `sync` (синхронизация `ai/directives/` из npm-пакета в текущий проект), `sync-skills` (синхронизация SDD-скилов из npm-пакета в `.claude/skills/` проекта с orphan-удалением), `orient` (ориентация по file-header и DBC-контрактам — карта проекта, поиск по задачам, потребителям, сущностям и ключевым словам, граф зависимостей), `agents-rules` (выводит инструкцию по использованию `orient` для AI-агентов — когда и какую команду вызывать для навигации по репозиторию), `review-issues` (по текущей ветке находит открытый MR на GitLab, скачивает дискуссии, выводит XML для AI-агентов), `inbox` (поверхность ассистента входящих GitLab MR: список со стадиями, дельта, `--pick`, `--reset` — см. scope agent-inbox), `vcs-worktree` (read-only git worktree head'а MR для код-ревью, с GC жизненного цикла), `vcs-reply` (постинг в MR: ответ в тред / новая дискуссия / комментарий на строку дифа + резолв/реопен дискуссий), `vcs-approve` (выставляет approve на GitLab MR через API, с авто-детектом ветки/проекта).
+CLI-модуль с командами для AI-агентов. Команды: `lint` (трёхслойная валидация TypeScript-файлов и текстовая валидация Go-файлов, файлы и директории с рекурсивным обходом), `alt-opinion` (альтернативные мнения от AI-моделей на переданный артефакт с опциональным синтезом), `cat` (сбор содержимого файлов в XML/MD для AI-агентов с поддержкой локальных файлов и удалённых через `--url`), `sync` (синхронизация `ai/directives/` из npm-пакета в текущий проект), `sync-skills` (синхронизация SDD-скилов из npm-пакета в `.claude/skills/` проекта с orphan-удалением), `orient` (ориентация по file-header (`.ts`, `.tsx`, `.go`) и DBC-контрактам (`.ts`/`.tsx`) — карта проекта, поиск по задачам, потребителям, сущностям и ключевым словам, граф зависимостей), `agents-rules` (выводит инструкцию по использованию `orient` для AI-агентов — когда и какую команду вызывать для навигации по репозиторию), `review-issues` (по текущей ветке находит открытый MR на GitLab, скачивает дискуссии, выводит XML для AI-агентов), `inbox` (поверхность ассистента входящих GitLab MR: список со стадиями, дельта, `--pick`, `--reset` — см. scope agent-inbox), `vcs-worktree` (read-only git worktree head'а MR для код-ревью, с GC жизненного цикла), `vcs-reply` (постинг в MR: ответ в тред / новая дискуссия / комментарий на строку дифа + резолв/реопен дискуссий), `vcs-approve` (выставляет approve на GitLab MR через API, с авто-детектом ветки/проекта).
 
 ## 2. Project Type
 
@@ -38,7 +38,7 @@ src/foo.ts:18:1: error: ERR_CLI_LINT_ANCHOR_UNPAIRED_START  START_RETRY at line 
 
 # exit 1
 
-# --- линтинг директории (рекурсивно, .ts + .tsx) ---
+# --- линтинг директории (рекурсивно, .ts + .tsx + .go) ---
 $ gennady lint services/dbc/
 
 # exit 0
@@ -56,7 +56,7 @@ services/dbc/parser/dbc-parser.types.ts:1:1: error: ERR_CLI_LINT_MISSING_CONSUME
 
 # exit 1 (одна ошибка осталась после autofix)
 
-# --- git-режим: все изменённые/новые .ts файлы ---
+# --- git-режим: все изменённые/новые .ts/.tsx/.go файлы ---
 $ gennady lint --staged
 
 # exit 0
@@ -89,9 +89,21 @@ ERR_CLI_LINT_RESOLVE_FAILED: restricted/: EACCES: permission denied
 $ gennady lint --max-words 15 --max-region-comments 3 --max-invariants 5
 
 # exit 0
+
+# --- Go-файл: текстовые проверки (file-header, anchors, word-count (file-header часть), region-comments, disables, language (file-header часть)) ---
+$ gennady lint cmd/server/main.go
+
+cmd/server/main.go:1:1: error: ERR_CLI_LINT_MISSING_FILE  File header missing // @file:. Add // @file: <description> before the package clause.
+
+# exit 1
+
+# --- смешанная директория: .ts + .go за один проход, без флагов ---
+$ gennady lint services/
+
+# exit 0
 ```
 
-Файл читается один раз, контент передаётся во все три проверки. Сообщения об ошибках содержат: что сломано → указание на место → конкретное действие по исправлению. При передаче директорий — рекурсивный обход с фильтрацией по поддерживаемым расширениям (`.ts`, `.tsx`). Ошибки резолвинга целей (ENOENT, EACCES) выводятся в stderr и не прерывают линтинг остальных файлов.
+Файл читается один раз, контент передаётся во все применимые к файлу проверки. Сообщения об ошибках содержат: что сломано → указание на место → конкретное действие по исправлению. При передаче директорий — рекурсивный обход с фильтрацией по поддерживаемым расширениям (`.ts`, `.tsx`, `.go`). К `.go` применяются только текстовые проверки; JSDoc/AST-зависимые проверки (DBC-контракты, invariant-count, anchor-class-body; для word-count/language — только их JSDoc-части) к `.go` не применяются — это не ошибка. Ошибки резолвинга целей (ENOENT, EACCES) выводятся в stderr и не прерывают линтинг остальных файлов.
 
 ### alt-opinion DX
 
@@ -338,16 +350,21 @@ Error: gennady package not found. Install it locally: npm i -D gennady
 # --- карта проекта (S1) ---
 $ gennady orient
 
-services/dbc/
-  parser/
-    dbc-parser.types.ts — @file: Universal contract schema types, parser interface, and issue codes | @tasks: TSK-01 | @consumers: DbcParserImplementations | @exports: 4
-    implementations/jsdoc/
-      dbc-jsdoc-parser.ts — @file: JSDoc implementation of the DbcParser contract | @tasks: TSK-02 | @exports: 1
-      ... 1 more dir, 3 files
-  linter/
-    dbc-linter.types.ts — @file: DbcLinter interface and lint error codes | @tasks: TSK-03 | @consumers: DbcTsLinter | @exports: 4
-    implementations/ts/
-      ... 2 more files
+services/
+  dbc/
+    parser/
+      dbc-parser.types.ts — @file: Universal contract schema types, parser interface, and issue codes | @tasks: TSK-01 | @consumers: DbcParserImplementations | @exports: 4
+      implementations/jsdoc/
+        dbc-jsdoc-parser.ts — @file: JSDoc implementation of the DbcParser contract | @tasks: TSK-02 | @exports: 1
+        ... 1 more dir, 3 files
+    linter/
+      dbc-linter.types.ts — @file: DbcLinter interface and lint error codes | @tasks: TSK-03 | @consumers: DbcTsLinter | @exports: 4
+      implementations/ts/
+        ... 2 more files
+  go-worker/
+    main.go — @file: Background sync worker entrypoint | @tasks: TSK-44 | @exports: 0
+
+# (.go файл: header-данные на месте, @exports: 0 — извлечение сущностей TS-only, FR-OR-40)
 
 Hints:
   --detail          Show exports for each file
@@ -1118,31 +1135,35 @@ $ gennady vcs-approve                                          # merge conflict
 
 ### 4.1 Functional Requirements
 
-| ID                  | Требование                                                                                                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **File header**     |                                                                                                                                                  |
-| FR-01               | Проверить наличие `// @file:` в начале файла (до первого `import`). Отсутствие → ошибка `ERR_CLI_LINT_MISSING_FILE`                              |
-| FR-02               | Проверить наличие `// @consumers:` в начале файла. Отсутствие → ошибка `ERR_CLI_LINT_MISSING_CONSUMERS`                                          |
-| FR-03               | `// @tasks:` не проверяется                                                                                                                      |
-| **DBC-контракты**   |                                                                                                                                                  |
-| FR-04               | Запустить `DbcLinter` на каждом файле. Принимает путь ИЛИ контент через опцию (требует `refine` скоупа `dbc`)                                    |
-| FR-05               | Ошибки линтера транслировать в единый ESLint-формат                                                                                              |
-| **Anchor-разметка** |                                                                                                                                                  |
-| FR-06               | Проверить парность: каждый `START_<NAME>` имеет `END_<NAME>` в том же файле. Непарный START → `ERR_CLI_LINT_ANCHOR_UNPAIRED_START`               |
-| FR-07               | Проверить вложенность: стек открытых регионов. `END_X` закрывает последний открытый `START_X`; закрытие не того → `ERR_CLI_LINT_ANCHOR_NESTING`  |
-| FR-08               | Непарный `END` без `START` → `ERR_CLI_LINT_ANCHOR_UNPAIRED_END`                                                                                  |
-| **Интерфейс**       |                                                                                                                                                  |
-| FR-09               | Принимать список файлов и/или директорий позиционными аргументами. Директории обходятся рекурсивно, собираются `.ts`/`.tsx` файлы                |
-| FR-09a              | Рекурсивный обход — поведение по умолчанию, без дополнительного флага. Фильтр: только `.ts`/`.tsx` (регистро-независимо: `.TS` ≡ `.ts`)          |
-| FR-09b              | Дедупликация: файл, переданный явно и найденный в директории — линтится один раз. Результат — уникальный отсортированный список абсолютных путей |
-| FR-09c              | При рекурсивном обходе исключаются: `node_modules`, скрытые директории (`.`-префикс), `dist`, `coverage`, `build`, `out`. Symlink не обходятся   |
-| FR-09d              | Ошибки FS (ENOENT, EACCES) → `ERR_CLI_LINT_RESOLVE_FAILED` в stderr, цель пропускается. Команда продолжается                                     |
-| FR-09e              | `--staged` и позиционные цели — взаимоисключающие. Одновременная передача → ошибка, exit 1                                                       |
-| FR-10               | Режим `--staged` — автоматический сбор `.ts` файлов из `git diff --staged --name-only` + `git ls-files --others --exclude-standard`              |
-| FR-11               | Флаг `--autofix` — исправлять dbc-ошибки через `lintAndFix()`; anchor и header — только диагностика                                              |
-| **Вывод**           |                                                                                                                                                  |
-| FR-12               | ESLint-формат: `file:line:col: severity: code: message`. Каждое сообщение: описание проблемы + конкретное действие                               |
-| FR-13               | Exit code 0 при отсутствии ошибок, 1 при наличии                                                                                                 |
+| ID                  | Требование                                                                                                                                                                                                                                                                 |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **File header**     |                                                                                                                                                                                                                                                                            |
+| FR-01               | Проверить наличие `// @file:` в начале файла (`.ts`/`.tsx` — до первого `import`; `.go` — до `package`-клаузы). Отсутствие → ошибка `ERR_CLI_LINT_MISSING_FILE`                                                                                                            |
+| FR-02               | Проверить наличие `// @consumers:` в начале файла (граница header — как в FR-01). Отсутствие → ошибка `ERR_CLI_LINT_MISSING_CONSUMERS`                                                                                                                                     |
+| FR-03               | `// @tasks:` не проверяется                                                                                                                                                                                                                                                |
+| **DBC-контракты**   |                                                                                                                                                                                                                                                                            |
+| FR-04               | Запустить `DbcLinter` на каждом файле. Принимает путь ИЛИ контент через опцию (требует `refine` скоупа `dbc`)                                                                                                                                                              |
+| FR-05               | Ошибки линтера транслировать в единый ESLint-формат                                                                                                                                                                                                                        |
+| **Anchor-разметка** |                                                                                                                                                                                                                                                                            |
+| FR-06               | Проверить парность: каждый `START_<NAME>` имеет `END_<NAME>` в том же файле. Непарный START → `ERR_CLI_LINT_ANCHOR_UNPAIRED_START`                                                                                                                                         |
+| FR-07               | Проверить вложенность: стек открытых регионов. `END_X` закрывает последний открытый `START_X`; закрытие не того → `ERR_CLI_LINT_ANCHOR_NESTING`                                                                                                                            |
+| FR-08               | Непарный `END` без `START` → `ERR_CLI_LINT_ANCHOR_UNPAIRED_END`                                                                                                                                                                                                            |
+| **Интерфейс**       |                                                                                                                                                                                                                                                                            |
+| FR-09               | Принимать список файлов и/или директорий позиционными аргументами. Директории обходятся рекурсивно, собираются `.ts`/`.tsx`/`.go` файлы                                                                                                                                    |
+| FR-09a              | Рекурсивный обход — поведение по умолчанию, без дополнительного флага. Фильтр: только `.ts`/`.tsx`/`.go` (регистро-независимо: `.TS` ≡ `.ts`)                                                                                                                              |
+| FR-09b              | Дедупликация: файл, переданный явно и найденный в директории — линтится один раз. Результат — уникальный отсортированный список абсолютных путей                                                                                                                           |
+| FR-09c              | При рекурсивном обходе исключаются: `node_modules`, скрытые директории (`.`-префикс), `dist`, `coverage`, `build`, `out`. Symlink не обходятся                                                                                                                             |
+| FR-09d              | Ошибки FS (ENOENT, EACCES) → `ERR_CLI_LINT_RESOLVE_FAILED` в stderr, цель пропускается. Команда продолжается                                                                                                                                                               |
+| FR-09e              | `--staged` и позиционные цели — взаимоисключающие. Одновременная передача → ошибка, exit 1                                                                                                                                                                                 |
+| FR-10               | Режим `--staged` — автоматический сбор `.ts`/`.tsx`/`.go` файлов из `git diff --staged --name-only` + `git ls-files --others --exclude-standard`                                                                                                                           |
+| FR-11               | Флаг `--autofix` — исправлять dbc-ошибки через `lintAndFix()`; anchor и header — только диагностика                                                                                                                                                                        |
+| **Вывод**           |                                                                                                                                                                                                                                                                            |
+| FR-12               | ESLint-формат: `file:line:col: severity: code: message`. Каждое сообщение: описание проблемы + конкретное действие                                                                                                                                                         |
+| FR-13               | Exit code 0 при отсутствии ошибок, 1 при наличии                                                                                                                                                                                                                           |
+| **Go-файлы (v1)**   |                                                                                                                                                                                                                                                                            |
+| FR-14               | `.go` входит в поддерживаемые расширения наравне с `.ts`/`.tsx` — сбор из директорий, явная передача, `--staged`. Без новых флагов (D-019)                                                                                                                                 |
+| FR-15               | К `.go` применяются текстовые проверки: file-header (FR-01, FR-02), anchor-разметка (FR-06–FR-08; + AnchorThinCheck из `lint.spec.md`), word-count (file-header часть), region-comments, disables, language (file-header часть). Детали применимости — в `lint.spec.md` §5 |
+| FR-16               | JSDoc/AST-зависимые проверки (DBC-контракты, invariant-count, anchor-class-body; для word-count/language — только их JSDoc-части) к `.go` не применяются — это не ошибка                                                                                                   |
 
 ### 4.1.2 alt-opinion Functional Requirements
 
@@ -1231,58 +1252,61 @@ $ gennady vcs-approve                                          # merge conflict
 
 ### 4.1.5 orient Functional Requirements
 
-| ID                  | Требование                                                                                                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Индекс**          |                                                                                                                                                                             |
-| FR-OR-01            | Сканировать `.ts` и `.tsx` файлы в `--dir` (по умолчанию cwd), исключая `node_modules`, `.git`, `dist`, `coverage`, `build`, `out`, скрытые (`.`-префикс)                   |
-| FR-OR-02            | Извлекать `@file:`, `@tasks:`, `@consumers:` из хедера файла (строки до первого `import`). Отсутствие `@file:` → `(missing)` в выводе                                       |
-| FR-OR-03            | Извлекать экспортируемые сущности (function, class, interface, type, enum, const) с их DBC-контрактами через `DbcJsDocParser`                                               |
-| FR-OR-04            | Строить инвертированный индекс: слово → `{файл:источник}` для `@file:` и `@purpose`. Индекс — in-memory, без кэша на диск                                                   |
-| FR-OR-05            | Индекс строится за один проход по файлам. Сканирование — lazy: при первом вызове команды в сессии                                                                           |
-| **S1: Карта**       |                                                                                                                                                                             |
-| FR-OR-06            | Без аргументов и флагов (кроме `--dir`, `--depth`, `--max-results`) — вывод дерева файлов с аннотациями                                                                     |
-| FR-OR-07            | Формат строки файла: `path — @file: <purpose> \| @tasks: <ids> \| @consumers: <names> \| @exports: <N>`. Порядок полей фиксирован                                           |
-| FR-OR-08            | `@tasks:` и `@consumers:` только если присутствуют в хедере. `@exports:` — всегда                                                                                           |
-| FR-OR-09            | Индикатор глубины: `... N more dirs/dir, M files/file` (подузел с тем же отступом, singular/plural для `dirs`/`files`)                                                      |
-| **S2: Задачи**      |                                                                                                                                                                             |
-| FR-OR-10            | `--task=<TSK-NN>` — повторяемый. Поиск файлов с указанным task-id в `@tasks:`                                                                                               |
-| FR-OR-11            | Резолвить task-id → task.md → spec.md через существующий `resolve-references.fn.ts`. Выводить строкой контекста перед списком                                               |
-| FR-OR-12            | Одна задача: `N files:` → список. Несколько задач: группировка `TSK-XX: file1, file2` → полный список                                                                       |
-| **S3: Потребители** |                                                                                                                                                                             |
-| FR-OR-13            | `--consumer=<name>` — повторяемый. Подстрока в `@consumers:` (не точное совпадение)                                                                                         |
-| FR-OR-14            | Вывод: `"<name>" referenced as consumer by N files:` → список                                                                                                               |
-| FR-OR-15            | Несколько consumer: группировка + полный список (как S2)                                                                                                                    |
-| **S4: Поиск**       |                                                                                                                                                                             |
-| FR-OR-16            | Позиционный `<keyword>` — поиск по `@file:` и `@purpose` сущностей                                                                                                          |
-| FR-OR-17            | Алгоритм: инвертированный индекс (exact match +10, prefix match +5) + Damerau-Levenshtein (≤2 для коротких слов, ≤3 для длинных, +3). Сортировка по счёту                   |
-| FR-OR-18            | Совпадение в `@purpose` сущности → подстрока `- entity()  @purpose: ...` под строкой файла                                                                                  |
-| **S5: Файл**        |                                                                                                                                                                             |
-| FR-OR-19            | `--file=<path>` — повторяемый. Вывод хедера блоками (`@file:`, `@tasks:`, `@consumers:`, `@exports:`) + все экспорты с полными DBC-контрактами                              |
-| FR-OR-20            | Сущности: `имя(параметры): возврат` для функций, `имя: тип` для const/enum/interface. Под сущностью — DBC-теги (`@purpose`, `@param`, `@returns`, `@throws`, `@implements`) |
-| **S6: Сущности**    |                                                                                                                                                                             |
-| FR-OR-21            | `--entity=<name>` — повторяемый. Поиск экспортируемых сущностей по имени. Fuzzy с `--fuzzy` (Damerau-Levenshtein ≤2/≤3)                                                     |
-| FR-OR-22            | Вывод: `"<name>" found in N files:` → файл → сущность с полными DBC-контрактами                                                                                             |
-| **S7: Граф**        |                                                                                                                                                                             |
-| FR-OR-23            | `--graph` — плоская картина: `ConsumerName consumes:` → список файлов. По умолчанию без транзитивности                                                                      |
-| FR-OR-24            | `--graph --recursive` — транзитивное дерево от корневых потребителей вглубь. `--depth=N` контролирует глубину                                                               |
-| **Hints**           |                                                                                                                                                                             |
-| FR-OR-25            | Каждый вывод завершается блоком `Hints:` (≤4 подсказки): флаги текущего режима, затем переходы к другим режимам                                                             |
-| FR-OR-26            | Hints ссылаются на `<cmd>` (токен команды, заменяемый на `orient`) и флаги с синтаксисом `--flag` / `<cmd> --flag=<value>`                                                  |
-| **Модификаторы**    |                                                                                                                                                                             |
-| FR-OR-27            | `--detail` — добавить exports в вывод S1-S4 (режимы, выводящие список файлов)                                                                                               |
-| FR-OR-28            | `--dir=<path>` — ограничить сканирование директорией (несовместим с `--file`)                                                                                               |
-| FR-OR-29            | `--depth=N` — глубина раскрытия дерева (S1, S7 recursive). По умолчанию 2                                                                                                   |
-| FR-OR-30            | `--max-results=N` — лимит строк вывода. По умолчанию 50. Остаток: `... N more files`                                                                                        |
-| FR-OR-31            | `--fuzzy` — включить Damerau-Levenshtein для `--entity` и `--consumer`                                                                                                      |
-| **Вывод**           |                                                                                                                                                                             |
-| FR-OR-32            | Exit code 0 при успехе/нет совпадений. Exit code 1 при ошибке (несуществующий файл, несовместимые флаги)                                                                    |
-| FR-OR-33            | Формат вывода — текст с отступами (markdown-friendly). `--graph` и позиционный `<keyword>` взаимоисключающие                                                                |
-| **S8/S9: Спеки**    |                                                                                                                                                                             |
-| FR-OR-34            | `--specs` — обзор всех спек: для каждого `.spec.md` файла показать список `TSK-XX: file.ts` через обратный резолв `@tasks:`                                                 |
-| FR-OR-35            | `--spec=<path>` — повторяемый. Поиск по конкретной спеке: все task-id, зарезолвленные в файлы, с аннотациями                                                                |
-| FR-OR-36            | Спеки без задач (library-level, только под-спеки) → `(library-level spec — N sub-specs below)`                                                                              |
-| FR-OR-37            | Резолв spec → tasks → files через `resolve-references.fn.ts` (существующий)                                                                                                 |
-| FR-OR-38            | `--specs` и `--spec` взаимоисключающие с `--file`, `--task`, `--consumer`, `--entity`, `--graph`                                                                            |
+| ID                  | Требование                                                                                                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Индекс**          |                                                                                                                                                                                        |
+| FR-OR-01            | Сканировать `.ts`, `.tsx` и `.go` файлы в `--dir` (по умолчанию cwd), исключая `node_modules`, `.git`, `dist`, `coverage`, `build`, `out`, скрытые (`.`-префикс)                       |
+| FR-OR-02            | Извлекать `@file:`, `@tasks:`, `@consumers:` из хедера файла (`.ts`/`.tsx` — строки до первого `import`; `.go` — до `package`-клаузы). Отсутствие `@file:` → `(missing)` в выводе      |
+| FR-OR-03            | Извлекать экспортируемые сущности (function, class, interface, type, enum, const) с их DBC-контрактами через `DbcJsDocParser`                                                          |
+| FR-OR-04            | Строить инвертированный индекс: слово → `{файл:источник}` для `@file:` и `@purpose`. Индекс — in-memory, без кэша на диск                                                              |
+| FR-OR-05            | Индекс строится за один проход по файлам. Сканирование — lazy: при первом вызове команды в сессии                                                                                      |
+| **S1: Карта**       |                                                                                                                                                                                        |
+| FR-OR-06            | Без аргументов и флагов (кроме `--dir`, `--depth`, `--max-results`) — вывод дерева файлов с аннотациями                                                                                |
+| FR-OR-07            | Формат строки файла: `path — @file: <purpose> \| @tasks: <ids> \| @consumers: <names> \| @exports: <N>`. Порядок полей фиксирован                                                      |
+| FR-OR-08            | `@tasks:` и `@consumers:` только если присутствуют в хедере. `@exports:` — всегда                                                                                                      |
+| FR-OR-09            | Индикатор глубины: `... N more dirs/dir, M files/file` (подузел с тем же отступом, singular/plural для `dirs`/`files`)                                                                 |
+| **S2: Задачи**      |                                                                                                                                                                                        |
+| FR-OR-10            | `--task=<TSK-NN>` — повторяемый. Поиск файлов с указанным task-id в `@tasks:`                                                                                                          |
+| FR-OR-11            | Резолвить task-id → task.md → spec.md через существующий `resolve-references.fn.ts`. Выводить строкой контекста перед списком                                                          |
+| FR-OR-12            | Одна задача: `N files:` → список. Несколько задач: группировка `TSK-XX: file1, file2` → полный список                                                                                  |
+| **S3: Потребители** |                                                                                                                                                                                        |
+| FR-OR-13            | `--consumer=<name>` — повторяемый. Подстрока в `@consumers:` (не точное совпадение)                                                                                                    |
+| FR-OR-14            | Вывод: `"<name>" referenced as consumer by N files:` → список                                                                                                                          |
+| FR-OR-15            | Несколько consumer: группировка + полный список (как S2)                                                                                                                               |
+| **S4: Поиск**       |                                                                                                                                                                                        |
+| FR-OR-16            | Позиционный `<keyword>` — поиск по `@file:` и `@purpose` сущностей                                                                                                                     |
+| FR-OR-17            | Алгоритм: инвертированный индекс (exact match +10, prefix match +5) + Damerau-Levenshtein (≤2 для коротких слов, ≤3 для длинных, +3). Сортировка по счёту                              |
+| FR-OR-18            | Совпадение в `@purpose` сущности → подстрока `- entity()  @purpose: ...` под строкой файла                                                                                             |
+| **S5: Файл**        |                                                                                                                                                                                        |
+| FR-OR-19            | `--file=<path>` — повторяемый. Вывод хедера блоками (`@file:`, `@tasks:`, `@consumers:`, `@exports:`) + все экспорты с полными DBC-контрактами                                         |
+| FR-OR-20            | Сущности: `имя(параметры): возврат` для функций, `имя: тип` для const/enum/interface. Под сущностью — DBC-теги (`@purpose`, `@param`, `@returns`, `@throws`, `@implements`)            |
+| **S6: Сущности**    |                                                                                                                                                                                        |
+| FR-OR-21            | `--entity=<name>` — повторяемый. Поиск экспортируемых сущностей по имени. Fuzzy с `--fuzzy` (Damerau-Levenshtein ≤2/≤3)                                                                |
+| FR-OR-22            | Вывод: `"<name>" found in N files:` → файл → сущность с полными DBC-контрактами                                                                                                        |
+| **S7: Граф**        |                                                                                                                                                                                        |
+| FR-OR-23            | `--graph` — плоская картина: `ConsumerName consumes:` → список файлов. По умолчанию без транзитивности                                                                                 |
+| FR-OR-24            | `--graph --recursive` — транзитивное дерево от корневых потребителей вглубь. `--depth=N` контролирует глубину                                                                          |
+| **Hints**           |                                                                                                                                                                                        |
+| FR-OR-25            | Каждый вывод завершается блоком `Hints:` (≤4 подсказки): флаги текущего режима, затем переходы к другим режимам                                                                        |
+| FR-OR-26            | Hints ссылаются на `<cmd>` (токен команды, заменяемый на `orient`) и флаги с синтаксисом `--flag` / `<cmd> --flag=<value>`                                                             |
+| **Модификаторы**    |                                                                                                                                                                                        |
+| FR-OR-27            | `--detail` — добавить exports в вывод S1-S4 (режимы, выводящие список файлов)                                                                                                          |
+| FR-OR-28            | `--dir=<path>` — ограничить сканирование директорией (несовместим с `--file`)                                                                                                          |
+| FR-OR-29            | `--depth=N` — глубина раскрытия дерева (S1, S7 recursive). По умолчанию 2                                                                                                              |
+| FR-OR-30            | `--max-results=N` — лимит строк вывода. По умолчанию 50. Остаток: `... N more files`                                                                                                   |
+| FR-OR-31            | `--fuzzy` — включить Damerau-Levenshtein для `--entity` и `--consumer`                                                                                                                 |
+| **Вывод**           |                                                                                                                                                                                        |
+| FR-OR-32            | Exit code 0 при успехе/нет совпадений. Exit code 1 при ошибке (несуществующий файл, несовместимые флаги)                                                                               |
+| FR-OR-33            | Формат вывода — текст с отступами (markdown-friendly). `--graph` и позиционный `<keyword>` взаимоисключающие                                                                           |
+| **S8/S9: Спеки**    |                                                                                                                                                                                        |
+| FR-OR-34            | `--specs` — обзор всех спек: для каждого `.spec.md` файла показать список `TSK-XX: file.ts` через обратный резолв `@tasks:`                                                            |
+| FR-OR-35            | `--spec=<path>` — повторяемый. Поиск по конкретной спеке: все task-id, зарезолвленные в файлы, с аннотациями                                                                           |
+| FR-OR-36            | Спеки без задач (library-level, только под-спеки) → `(library-level spec — N sub-specs below)`                                                                                         |
+| FR-OR-37            | Резолв spec → tasks → files через `resolve-references.fn.ts` (существующий)                                                                                                            |
+| FR-OR-38            | `--specs` и `--spec` взаимоисключающие с `--file`, `--task`, `--consumer`, `--entity`, `--graph`                                                                                       |
+| **Go-файлы (v1)**   |                                                                                                                                                                                        |
+| FR-OR-39            | `scanFiles` включает `.go`: header-данные (`@file:`, `@tasks:`, `@consumers:`) индексируются; S1–S5, S7–S9 работают с `.go` (с ограничениями FR-OR-40). Без новых флагов (D-019)       |
+| FR-OR-40            | Извлечение сущностей (FR-OR-03) и поиск по `@purpose` (FR-OR-16–FR-OR-18) для `.go` не выполняются — `DbcJsDocParser` TS-only. `@exports:` у `.go`-файла — `0`, в S5 блок exports пуст |
 
 ### 4.1.6 sync-skills Functional Requirements
 
@@ -1338,7 +1362,7 @@ $ gennady vcs-approve                                          # merge conflict
 | FR-E2E-02c               | Создание temp-директории — при падении (EACCES) тест падает с сообщением `failed to create temp directory: <error>`. BDD: `GIVEN os.tmpdir() unavailable WHEN setupE2e() called THEN test fails with directory creation error`                                                                                                                                   |
 | FR-E2E-02d               | Копирование fixture-проекта — при падении (ENOENT, EACCES) тест падает с указанием недостающего файла. BDD: `GIVEN fixtures/ missing WHEN setupE2e() called THEN test fails specifying which fixture file is absent`                                                                                                                                             |
 | **Фикстура**             |                                                                                                                                                                                                                                                                                                                                                                  |
-| FR-E2E-03                | Статическая fixture-директория `cli/__tests__/e2e/fixtures/` содержит преднастроенные файлы для каждой тестируемой команды. Для lint: 5 `.ts` файлов с разными типами ошибок. Для orient: 2 `.ts` файла с `@tasks:`, `@consumers:` и экспортируемыми сущностями с `@purpose`                                                                                     |
+| FR-E2E-03                | Статическая fixture-директория `cli/__tests__/e2e/fixtures/` содержит преднастроенные файлы для каждой тестируемой команды. Для lint: 5 `.ts` файлов с разными типами ошибок. Для orient: 2 `.ts` файла с `@tasks:`, `@consumers:` и экспортируемыми сущностями с `@purpose`. `.go` фикстуры — отложены вместе с e2e-покрытием Go-пути (FR-E2E-10, D-019)        |
 | FR-E2E-04                | Fixture-директория исключена из линтинга, форматирования и type-check (`**/__tests__/fixtures/**` уже в `.prettierignore` и `tsconfig.json exclude`)                                                                                                                                                                                                             |
 | FR-E2E-05                | `gennady lint` НЕ линтит файлы из `**/__tests__/fixtures/**` — они исключаются в `resolveTargets` наравне с `node_modules` и `dist`                                                                                                                                                                                                                              |
 | FR-E2E-06                | Один раз перед всеми тестами (`before`) fixture-проект копируется во временную директорию (`os.tmpdir()/gennady-e2e-XXXXX/`), в неё устанавливается `.tgz`. После завершения ВСЕХ тестов (`after`) временная директория удаляется                                                                                                                                |
@@ -1349,7 +1373,7 @@ $ gennady vcs-approve                                          # merge conflict
 | FR-E2E-08                | Тест перехватывает stdout, stderr и exit code дочернего процесса                                                                                                                                                                                                                                                                                                 |
 | FR-E2E-09                | Все e2e-тесты запускаются с `GENNADY_NO_UPDATE_CHECK=1` (update-check не релевантен для e2e)                                                                                                                                                                                                                                                                     |
 | **Покрытие lint**        |                                                                                                                                                                                                                                                                                                                                                                  |
-| FR-E2E-10                | `lint`: happy path (чистый файл → exit 0), ошибки (нет @file:, нет @consumers:, непарные anchor), autofix, `--staged` (fixture: `git init && git add -A` в `setup.ts`), передача директории, несуществующий путь                                                                                                                                                 |
+| FR-E2E-10                | `lint`: happy path (чистый файл → exit 0), ошибки (нет @file:, нет @consumers:, непарные anchor), autofix, `--staged` (fixture: `git init && git add -A` в `setup.ts`), передача директории, несуществующий путь. E2E-покрытие Go-пути (`.go` фикстура/кейс) — отложено: Go-поддержка v1 текстовая (D-019), e2e добавляется вместе с исполнением cli-Go тикетов  |
 | FR-E2E-10a               | Fixture-файлы для lint: `clean.ts` (`@file:` + `@consumers:` валидны, парные anchor), `no-header.ts` (без `@file:`), `no-consumers.ts` (без `@consumers:`), `bad-anchor.ts` (START_X без END_X, но `@file:` и `@consumers:` валидны — anchor-ошибка не должна маскироваться header-ошибкой), `needs-autofix.ts` (валидный header + парные anchor, но DBC-ошибки) |
 | **Покрытие sync**        |                                                                                                                                                                                                                                                                                                                                                                  |
 | FR-E2E-11                | `sync`: первый запуск (добавление `ai/directives/` из пакета), повторный без изменений (тест сам делает два последовательных `spawn sync` — первый создаёт, второй проверяет "unchanged"), `--dry-run`, фильтр по поддиректориям, несуществующая поддиректория                                                                                                   |
@@ -1554,7 +1578,7 @@ $ gennady vcs-approve                                          # merge conflict
 
 ### 4.2 Non-Functional Constraints
 
-- **NFC-01**: Файл читается один раз, контент передаётся во все три проверки
+- **NFC-01**: Файл читается один раз, контент передаётся во все применимые проверки (набор зависит от расширения, FR-15/FR-16)
 - **NFC-02**: Anchor-парсер — чистая функция `(content: string) → LintError[]`, без внешних зависимостей
 - **NFC-03**: Коды ошибок — стабильные строковые константы c префиксом `ERR_CLI_LINT_`
 - **NFC-04**: Node.js 22+, TypeScript strict mode. `lint` и большинство команд — zero runtime dependencies. `alt-opinion` использует AI SDK (`ai` + `@ai-sdk/openai`) — бандлится Vite
@@ -1568,7 +1592,7 @@ $ gennady vcs-approve                                          # merge conflict
 - **NFC-12 (update-check)**: Кеш хранится в платформо-зависимой директории: `~/Library/Preferences/gennady/` (macOS), `~/.config/gennady/` (Linux), `%APPDATA%/gennady/` (Windows)
 - **NFC-13 (sync)**: Zero runtime dependencies — только Node.js built-in модули (`fs`, `path`, `url`)
 - **NFC-14 (sync)**: Поиск пакета через `fs.existsSync` (`node_modules/gennady/ai/directives/`) и `import.meta.resolve('gennady')`. Никаких сетевых запросов, не требует npm
-- **NFC-15 (orient)**: Один проход по файлам — хедеры извлекаются из первых ~10 строк каждого `.ts`/`.tsx` файла. DBC-парсинг (полный) — только для `--file`, `--entity`, `--detail`. Индекс — in-memory, без кэша на диск
+- **NFC-15 (orient)**: Один проход по файлам — хедеры извлекаются из первых ~10 строк каждого `.ts`/`.tsx`/`.go` файла. DBC-парсинг (полный) — только для `--file`, `--entity`, `--detail`. Индекс — in-memory, без кэша на диск
 - **NFC-16 (orient)**: Инвертированный индекс — `Map<word, Set<{file, source, entity?}>>`. Поиск O(1) для exact match, O(k) для fuzzy (k — количество кандидатов после фильтрации по длине)
 - **NFC-17 (orient)**: Damerau-Levenshtein — zero-deps реализация (~15 строк). Порог ≤2 для слов ≤5 символов, ≤3 для длиннее
 - **NFC-18 (orient)**: Формат вывода — текст с отступами (2 пробела). Не XML, не JSON. Читаем и человеком, и агентом (markdown-friendly)
@@ -1590,7 +1614,7 @@ $ gennady vcs-approve                                          # merge conflict
 **lint:**
 
 - Autofix для file header и anchor-ошибок (v1 — только диагностика)
-- Поддержка языков кроме TypeScript
+- AST/JSDoc-уровень для языков кроме TypeScript (для Go — только текстовый уровень, D-019; полный AST-паритет Go — отложен до правила `golang-rules`, scope `infra-golang`)
 - Проверка XML-файлов (SDD-промты)
 - Diff-стратегия (только full-file в v1)
 - `--watch` режим
@@ -1829,6 +1853,7 @@ cli/cmd/lint/
 │ ├── file-header.check.ts # проверка // @file: + // @consumers:
 │ ├── anchor.check.ts # парность + вложенность #region START/END
 │ └── dbc-contract.check.ts # адаптер к DbcTsLinter (путь или контент)
+# полный набор проверок и Go-разбиение наборов — lint.spec.md §5–6
 └── **tests**/
 ├── lint.cmd.test.ts
 ├── file-header.check.test.ts
@@ -1839,9 +1864,9 @@ cli/cmd/lint/
 
 **Ключевые решения:**
 
-1. Один проход по файлу: `lint.cmd.ts` читает контент один раз → прокидывает в 3 проверки.
+1. Один проход по файлу: `lint.cmd.ts` читает контент один раз → прокидывает во все применимые проверки (набор зависит от расширения, FR-15/FR-16).
 2. Адаптер к dbc: `dbc-contract.check` создаёт `DbcTsLinter` и вызывает `lint()` / `lintAndFix()`.
-3. Формат ошибок: единый `LintError` — все 3 проверки возвращают один тип.
+3. Формат ошибок: единый `LintError` — все проверки возвращают один тип.
 4. Git-интеграция: сбор списка файлов через `git diff --staged --name-only` и `git ls-files --others --exclude-standard`.
 
 ### 5.2 alt-opinion
@@ -1879,7 +1904,7 @@ cli/cmd/alt-opinion/
 | Вариант                                                    | Почему отвергнут                                                                                     |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Shared pipeline + команды как плагины                      | Pipeline-абстракция была premature для одной команды. Сейчас 2 команды — flat структура подтверждена |
-| Проверка XML-файлов (SDD-промты)                           | v1 — только TypeScript. XML — deferred                                                               |
+| Проверка XML-файлов (SDD-промты)                           | XML — отдельный класс документов, не код; проверка отложена                                          |
 | Autofix для anchor и header                                | v1 — только диагностика. Добавление autofix — отдельная задача                                       |
 | Использовать `services/ai-client` (легаси) для alt-opinion | Легаси-код с другой моделью конфигурации (.gennadyrc). alt-opinion — чистый старт на AI SDK          |
 | Использовать `parseArgs` для ::-синтаксиса                 | `parseArgs` не поддерживает `::` внутри значений. Свой парсер изолирован в команде                   |
@@ -1949,7 +1974,7 @@ cli/cmd/orient/
 ├── orient.cmd.ts # CLI-обвязка: parseArgs, автоопределение сценария, вызов ядра, вывод + Hints
 ├── orient.types.ts # OrientOptions, OrientResult, FileIndexEntry, IndexMatch
 ├── core/
-│ ├── scan-files.ts # Сканирование директорий: walkDir с фильтром .ts/.tsx, исключения
+│ ├── scan-files.ts # Сканирование директорий: walkDir с фильтром .ts/.tsx/.go, исключения
 │ ├── build-index.ts # Сборка FileIndexEntry[] → Index (Map<word, Set<FileWordRef>>)
 │ ├── extract-header.ts # Извлечение @file:/@tasks:/@consumers: из первых строк файла
 │ ├── query-task.ts # S2: поиск по @tasks:
@@ -2137,7 +2162,7 @@ cli/cmd/agents-rules/
 
 - **Status:** active
 - **Recorded:** session Discovery, cli
-- **Why:** Одна команда в v1. Pipeline-абстракция без второй команды — premature abstraction (YAGNI). Flat-структура минимизирует overhead — один файл типов, три проверки в `checks/`. При добавлении второй команды — refine с выделением общих частей.
+- **Why:** Одна команда в v1. Pipeline-абстракция без второй команды — premature abstraction (YAGNI). Flat-структура минимизирует overhead — один файл типов, три проверки в `checks/` (на момент решения). При добавлении второй команды — refine с выделением общих частей.
 - **Risk accepted:** При добавлении новых команд возможен перенос общих частей (git-scan, формат вывода) в `cli/cmd/_shared/`. С добавлением `alt-opinion` (D-003) риск подтверждён — flat структура сохранена, общие части не выделялись.
 - **Rejected alternatives:** Shared pipeline (вариант Б) — абстракция ради одной команды без подтверждённого второго потребителя.
 
@@ -2175,7 +2200,7 @@ cli/cmd/agents-rules/
 
 - **Status:** active
 - **Recorded:** session Discovery, cli, refine (lint-директории)
-- **Why:** Команда `gennady lint` должна принимать не только отдельные файлы, но и директории. При передаче директории — рекурсивно собирать все `.ts`/`.tsx` файлы и линтить их. Расширения объявляются самим линтером — не хардкодятся в CLI-обвязке. Рекурсивный обход — поведение по умолчанию, без дополнительного флага.
+- **Why:** Команда `gennady lint` должна принимать не только отдельные файлы, но и директории. При передаче директории — рекурсивно собирать все поддерживаемые файлы (`.ts`/`.tsx`/`.go`, D-019) и линтить их. Расширения объявляются самим линтером — не хардкодятся в CLI-обвязке. Рекурсивный обход — поведение по умолчанию, без дополнительного флага.
 - **Risk accepted:** Рекурсивный обход без ограничения глубины. При передаче директории с очень большим количеством файлов — потенциально долгое выполнение. Смягчается тем, что оператор контролирует что передаёт.
 - **Rejected alternatives:**
   - Флаг `--recursive` — усложняет интерфейс без выигрыша; рекурсивность — ожидаемое поведение по умолчанию для линтера директорий
@@ -2206,7 +2231,7 @@ cli/cmd/agents-rules/
 
 - **Where D-NNN lives:** в первой итерации — синтаксическое требование (ссылка должна присутствовать). Существование D-NNN в каком-либо `*.spec.md` не верифицируется. Допустимы записи в scope-spec / module-spec / task-ticket Decision Log в формате `D-NNN — Authorized Escape Hatch`.
 - **Enforcement:** новый чек `DisablesCheck` в gennady lint, ортогональный к ESLint и TypeScript (нельзя обойти inline-комментарием отключения — сам комментарий И есть искомый паттерн). Аудит SDD вызывает `gennady lint` на STEP_1 mechanical pre-pass — нарушения попадают в findings автоматически.
-- **Scope:** код И тесты, любой `.ts`/`.tsx` файл в проекте.
+- **Scope:** код И тесты, любой поддерживаемый файл (`.ts`/`.tsx`/`.go`) в проекте; для `.go` проверка инертна на практике — маркеры `@ts-ignore`/`eslint-disable` TS-специфичны (D-019).
 - **Risk accepted:** в момент включения чека в codebase уже существуют 3 `@ts-expect-error` (`services/vcs-client/__tests__/abstract/vcs-client-abstract.test.ts`) без `D-NNN`. Они получают свою Decision Log запись в `vcs-client` module spec одновременно с включением чека.
 - **Rejected alternatives:**
   - ESLint-правило `no-unauthorized-disable` — обходится `// eslint-disable` поверх собственного правила; защита нулевая
@@ -2423,6 +2448,14 @@ cli/cmd/review/
 - **Risk accepted:** `resolve: false` (reopen) реализован тем же механизмом. GitHub — deferred.
 - **Rejected alternatives:** Отдельная команда `vcs-resolve` — дублирует инфраструктуру. Флаг `--resolve` у всей команды — не позволяет выборочно резолвить одни дискуссии и не резолвить другие в одном вызове.
 
+### D-019 — lint/orient: поддержка `.go` на текстовом уровне (v1)
+
+- **Status:** active
+- **Recorded:** session Discovery, cli, refine (волна infra-golang)
+- **Why:** оператор: «Текстовый уровень», «В дефолт, без флагов». Текстовые проверки lint (file-header, anchors (FR-06–08 + AnchorThinCheck), word-count (file-header часть), region-comments, disables, language (file-header часть)) языконезависимы: Go разделяет синтаксис `//`-комментариев, адаптация парсеров не нужна. В orient header-разметка `.go` индексируется тем же `extractHeader`. AST/JSDoc-зависимые проверки (DBC-контракты, invariant-count, anchor-class-body) и извлечение сущностей в orient для `.go` отложены: формат Go-контрактов определит правило `golang-rules` (scope `infra-golang`), до его написания реализовывать нечего. `cat` уже поддерживает `.go` (DEFAULT_EXTENSIONS), изменений не требует.
+- **Risk accepted:** `.go`-файл без DBC-проверок может нести невалидный контракт — lint молчит. Снимается после появления `golang-rules` и Go-парсера.
+- **Rejected alternatives:** полный AST-паритет для Go сразу (нет спецификации формата контрактов; тащит Go-парсер в TS-кодбазу); отдельный флаг `--go` (усложняет DX без выигрыша).
+
 ### 5.16 vcs-context-resolver (shared)
 
 ```
@@ -2526,7 +2559,7 @@ services/vcs-client/
 | Создать `cli/cmd/orient/index.ts`                                        | file          | this-scope-task       | `import { run } from './orient.cmd.ts'; run(process.argv)`                                                                          |
 | Создать `cli/cmd/orient/orient.cmd.ts`                                   | file          | this-scope-task       | CLI-обвязка: parseArgs, вызов ядра, вывод + Hints                                                                                   |
 | Создать `cli/cmd/orient/orient.types.ts`                                 | file          | this-scope-task       | `OrientOptions`, `OrientResult`, `FileIndexEntry`, `IndexMatch`                                                                     |
-| Создать `cli/cmd/orient/core/scan-files.ts`                              | file          | this-scope-task       | Сканирование директорий с фильтром .ts/.tsx + исключениями                                                                          |
+| Создать `cli/cmd/orient/core/scan-files.ts`                              | file          | this-scope-task       | Сканирование директорий с фильтром .ts/.tsx/.go + исключениями                                                                      |
 | Создать `cli/cmd/orient/core/build-index.ts`                             | file          | this-scope-task       | Сборка `Map<word, Set<FileWordRef>>` из FileIndexEntry[]                                                                            |
 | Создать `cli/cmd/orient/core/extract-header.ts`                          | file          | this-scope-task       | Извлечение @file:/@tasks:/@consumers: из первых строк файла                                                                         |
 | Создать `cli/cmd/orient/core/query-task.ts`                              | file          | this-scope-task       | S2: поиск по @tasks: с резолвом task.md → spec.md                                                                                   |
@@ -2699,66 +2732,4 @@ graph TD
   - e2e: Vite-чанки с хешами в именах — `npm pack` включает хешированные имена в `.tgz`. При изменении структуры чанков fixture-проект должен быть пересоздан (но тесты копируют fixture заново при каждом запуске)
   - e2e: `npm` и `npx` должны быть доступны в системе. Минимальные Docker-образы (alpine) могут не включать npm. Для CI-интеграции потребуется явная установка Node.js с npm
   - vcs-approve: рефакторинг трёх существующих команд на vcs-context-resolver — требует аккуратного тестирования каждой после миграции
-
-## Critic Rounds
-
-### Round 1 — 2026-06-26
-- Verdict: CRITICAL
-- Accepted: 11 — phantom FR-IDs в FR-RI-01, FR-CTX-09 ответственность resolver vs команда, out-of-scope resolver, --host vs --vcs-host naming, provider в VcsCliContext, runtime backing resolver, BDD для рефакторинга, temporal ambiguity, VcsCliArgs/VcsCliDeps, --ref + --branch конфликт, provider check в FR
-- Rejected: 1 — "Missing DX for resolver-propagated errors" → покрыто FR-CTX-10/CTX-11, компактный DX по запросу оператора
-- Changes: FR-RI-01 cleaned, FR-CTX-07..CTX-17 expanded, flag naming unified, out-of-scope/runtime backing added, refactoring BDD + temporal note added
-
-### Round 2 — 2026-06-26
-- Verdict: NEEDS_WORK
-- Accepted: 11 — service-layer boundary (FR-VA-08..11 → reference vcs.spec.md), missing modules in §9.1 (inbox/vcs-worktree/vcs-reply), vcs-worktree fetch mechanism clarified, vcs-worktree GC collision clarified, inbox --vcs-host → --host, e2e agents-rules contradiction resolved, agents-rules package resolution harmonized, tombstone FR-VR-04 removed
-- Rejected: 2 — "inbox concrete DX" → delegated to agent-inbox; "--draft pagination unspecified" → vcs-client handles pagination transparently
-- Changes: FR-VA-08 simplified, §9.1 expanded, FR-WT-02/FR-WT-05 clarified, inbox flag unified, agents-rules FR-AR-01 + architecture harmonized
-
-### Round 3 — 2026-06-26
-- Verdict: CRITICAL (1 pre-existing, 2 mine)
-- Accepted: 1 — phantom FR-VR-04 in FR-RF-02 removed
-- Rejected: 4 — "D-007 DisablesCheck no FR" (pre-existing, вне скоупа), "review-verify undefined" (pre-existing), "lint --staged --autofix" (pre-existing), "E2E BDD missing" (pre-existing, BDD в e2e.spec.md)
-- Changes: FR-RF-02 cleaned
-
-### Round 4 — 2026-06-26
-- Verdict: NEEDS_WORK
-- Accepted: 5 — missing MR lookup in auto-detect (FR-VA-02a), 403 differentiation (FR-VA-05), HTTP detail removed from FR-VA-01, dry-run format FR, 409 differentiation (FR-VA-04)
-- Rejected: 1 — "FR-CTX-17 duplicates FR-CTX-13" → functional redundancy, безвредно
-- Changes: FR-VA-01..FR-VA-07 expanded with concrete API differentiation rules, auto-detect MR lookup step added
-
-### Round 5 — 2026-06-26 (MAX_ROUNDS)
-- Verdict: NEEDS_WORK
-- Accepted: 5 — MR-not-found error path (FR-VA-02a), DX resolver-error scenarios, dry-run resolver interaction clarified, SSH URL BDD, 409 string-matching fragility documented
-- Rejected: 0
-- Changes: FR-VA-02a added, FR-VA-03 clarified, vcs-approve DX expanded with resolver errors, SSH BDD added, D-016 risk updated
-
-## 10. Execution Insights
-
-Закрытые проблемы, обнаруженные при реализации. Сохранены для будущих refin'ов и смежных скоупов.
-
-| ID   | Insight                                                                                                                                                                                                                                            | Решение                                                                                                                                                                                                            |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| I-01 | `parseArgs()` делает внутренний `.slice(2)`. При передаче `process.argv` позиционные аргументы включают имя команды. Повторный `.slice()` вне parseArgs теряет аргументы.                                                                          | Фильтровать `args._` по расширению `.ts`, не делать повторный slice. Команда может запускаться по-разному (прямой импорт, tsx, npx) — структура argv нестабильна.                                                  |
-| I-02 | `resolve(filePath)` даёт абсолютный путь. Если передать его в проверки, ошибки выводят `/Users/.../file.ts`, а не относительный путь из аргументов.                                                                                                | Использовать `resolve()` только для `readFileSync`. Во все проверки передавать оригинальный `filePath` из аргументов.                                                                                              |
-| I-03 | `git diff --staged --name-only` и `git ls-files --others --exclude-standard` падают вне git-репозитория.                                                                                                                                           | Обёрнуты в try/catch с понятным сообщением об ошибке.                                                                                                                                                              |
-| I-04 | Unit-тесты отдельных checks не покрывают CLI-интеграцию. Баги parseArgs и filePath-неконсистентности прошли бы незамеченными без ручного тестирования.                                                                                             | Создан TSK-18 — интеграционные тесты CLI: parseArgs, autofix-вывод, exit codes, консистентность путей, фильтр по расширению.                                                                                       |
-| I-05 | При autofix вывод не показывал количество исправленных ошибок — команда молча мутировала файл.                                                                                                                                                     | `LintReport` расширен полем `autoFixed`, вывод начинается с `Auto-fixed: N error(s)`.                                                                                                                              |
-| I-06 | `parseArgs(process.argv)` включает имя команды (`cat`) и путь к скрипту в `args._`. При запуске через `npx tsx ~/path/cli cat ...` в `args._` попадают и путь к скрипту, и `'cat'`. Простая проверка `args._.length > 0` даёт ложное срабатывание. | Фильтровать `args._`: удалять имя команды, пути скриптов (`.ts`, `.js`, `.mjs`, абсолютные пути). Команда должна работать при запуске через `tsx <абсолютный путь>`. Паттерн из lint (фильтр по расширению `.ts`). |
-| I-07 | GitLab `/repository/files/:path/raw` endpoint возвращает 404 для `source_branch` (имя ветки), но работает с `sha` (head commit).                                                                                                                   | `VcsGitlabMergeRequests.getChanges` использует `sha` из ответа MR как `ref`. `source_branch` — fallback.                                                                                                           |
-
-## 11. Handoff to module-decomposition
-
-- **Primary input:** `specs/cli/cli.spec.md`
-- **Areas requiring decomposition:** `lint`, `alt-opinion`, `sync`, `sync-skills`, `orient`, `e2e`
-- **Named abstractions:** `LintError`, `LintOptions`, `LintReport`, `FileHeaderCheck`, `AnchorCheck`, `DbcContractCheck`, `AltOpinionModel`, `AltOpinionResult`, `AltOpinionReport`, `AltOpinionModelPort`, `SyncOptions`, `SyncFileEntry`, `SyncResult`, `SyncSkillsOptions`, `SyncSkillsFileEntry`, `SyncSkillsResult`, `OrientOptions`, `OrientResult`, `FileIndexEntry`, `IndexMatch`
-- **Bootstrap tickets ready for cascade:** see 8
-- **Open risks:**
-  - `refine` dbc должен быть выполнен до реализации `dbc-contract.check.ts`
-  - Anchor-парсер — новая логика, без существующей реализации
-  - Git-интеграция: поведение при отсутствии git-репозитория не зафиксировано
-  - alt-opinion: тесты парсера — критичный компонент, делать первыми (урок из lint I-01, I-04)
-  - alt-opinion: API-ключи должны быть у оператора, без них команда неработоспособна
-  - update-check: платформенные пути кеша — требуют верификации на Windows/macOS/Linux
-  - sync: `infra-npm-publish` требует refine для включения `ai/directives/` в публикацию — sync неработоспособен без этого
-  - orient: Damerau-Levenshtein — своя реализация, требует unit-тестирования
 ````

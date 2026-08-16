@@ -2,34 +2,34 @@
 
 ## 1. Module Vision
 
-Навигация по проекту через file-header разметку (`@file:`, `@tasks:`, `@consumers:`) и DBC-контракты. Карта файлов, поиск по задачам/потребителям/сущностям/ключевым словам, граф зависимостей, поиск по спекам. Код зрелый: S1-S9 хендлеры, DBC-парсер, рендереры.
+Навигация по проекту через file-header разметку (`@file:`, `@tasks:`, `@consumers:`) и DBC-контракты. Карта файлов, поиск по задачам/потребителям/сущностям/ключевым словам, граф зависимостей, поиск по спекам. File-header индексируется из `.ts`/`.tsx`/`.go`; DBC-контракты и сущности — только `.ts`/`.tsx` (v1, D-007). Код зрелый: S1-S9 хендлеры, DBC-парсер, рендереры.
 
 → Parent scope: [../../cli/cli.spec.md](../../cli/cli.spec.md) (§3.5 orient DX).
 
 ## 2. Entity Inventory (Closed-World)
 
-| Name                 | Type         | Purpose                                                               |
-| -------------------- | ------------ | --------------------------------------------------------------------- |
-| `orientCommand`      | Function     | Точка входа CLI: парсинг аргументов → диспатч хендлера → рендеринг    |
-| `OrientOptions`      | Type         | Опции orient: task, consumer, file, entity, graph, specs, spec, etc.  |
-| `OrientContext`      | Value Object | Контекст orient: scanResults, dbcIndex, buildIndex                    |
-| `buildIndex`         | Function     | Построение индекса: сканирование файлов → FileEntry[]                 |
-| `scanFiles`          | Function     | Рекурсивное сканирование `.ts` файлов в проекте                       |
-| `extractHeader`      | Function     | Извлечение file-header из исходного кода                              |
-| `queryTask`          | Function     | S2: Поиск файлов по `@tasks:` ID                                      |
-| `queryConsumer`      | Function     | S3: Поиск файлов по `@consumers:` имени                               |
-| `queryKeyword`       | Function     | S4: Поиск файлов по ключевому слову в `@file:` описании               |
-| `queryEntity`        | Function     | S6: Поиск экспортируемой сущности (с fuzzy через Дамерау-Левенштейна) |
-| `queryGraph`         | Function     | S7: Построение графа зависимостей (кто что потребляет)                |
-| `querySpec`          | Function     | S9: Поиск по конкретной спеке                                         |
-| `damerauLevenshtein` | Function     | Расстояние Дамерау-Левенштейна для fuzzy-поиска сущностей             |
-| `hints`              | Function     | Генерация контекстных подсказок (что делать дальше)                   |
-| `renderTree`         | Function     | S1: Рендеринг карты проекта (дерево директорий + файлы)               |
-| `renderFileList`     | Function     | Рендеринг списка файлов с аннотациями                                 |
-| `renderDetail`       | Function     | S5: Детальный рендеринг файла (header + exports + DBC-контракты)      |
-| `renderSearch`       | Function     | Рендеринг результатов поиска (keyword/entity)                         |
-| `renderGraph`        | Function     | Рендеринг графа зависимостей                                          |
-| `renderSpecs`        | Function     | S8: Рендеринг обзора всех спек и их задач                             |
+| Name                 | Type         | Purpose                                                                                                                                                             |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orientCommand`      | Function     | Точка входа CLI: парсинг аргументов → диспатч хендлера → рендеринг                                                                                                  |
+| `OrientOptions`      | Type         | Опции orient: task, consumer, file, entity, graph, specs, spec, etc.                                                                                                |
+| `OrientContext`      | Value Object | Контекст orient: files, specIndex, taskIndex, consumerIndex, entityIndex                                                                                            |
+| `buildIndex`         | Function     | Построение индекса: сканирование файлов → FileEntry[]                                                                                                               |
+| `scanFiles`          | Function     | Рекурсивное сканирование `.ts`/`.tsx`/`.go` файлов в проекте                                                                                                        |
+| `extractHeader`      | Function     | Извлечение file-header из исходного кода: `.ts`/`.tsx` — строки до первого `import`; `.go` — строки до `package`-клаузы (при её отсутствии header считается пустым) |
+| `queryTask`          | Function     | S2: Поиск файлов по `@tasks:` ID                                                                                                                                    |
+| `queryConsumer`      | Function     | S3: Поиск файлов по `@consumers:` имени (с `--fuzzy` через Дамерау-Левенштейна)                                                                                     |
+| `queryKeyword`       | Function     | S4: Поиск файлов по ключевому слову в `@file:` описании и `@purpose` сущностей; для `.go` — только `@file:` (D-007)                                                 |
+| `queryEntity`        | Function     | S6: Поиск экспортируемой сущности (с `--fuzzy` через Дамерау-Левенштейна); только `.ts`/`.tsx` — `.go`-сущности не извлекаются (D-007)                              |
+| `queryGraph`         | Function     | S7: Построение графа зависимостей (кто что потребляет)                                                                                                              |
+| `querySpec`          | Function     | S9: Поиск по конкретной спеке                                                                                                                                       |
+| `damerauLevenshtein` | Function     | Расстояние Дамерау-Левенштейна для fuzzy-поиска сущностей и потребителей                                                                                            |
+| `hints`              | Function     | Генерация контекстных подсказок (что делать дальше)                                                                                                                 |
+| `renderTree`         | Function     | S1: Рендеринг карты проекта (дерево директорий + файлы)                                                                                                             |
+| `renderFileList`     | Function     | Рендеринг списка файлов с аннотациями                                                                                                                               |
+| `renderDetail`       | Function     | S5: Детальный рендеринг файла (header + exports + DBC-контракты)                                                                                                    |
+| `renderSearch`       | Function     | Рендеринг результатов поиска (keyword/entity)                                                                                                                       |
+| `renderGraph`        | Function     | Рендеринг графа зависимостей                                                                                                                                        |
+| `renderSpecs`        | Function     | S8: Рендеринг обзора всех спек и их задач                                                                                                                           |
 
 ## 3. Entity Surfaces
 
@@ -58,7 +58,7 @@
 
 - **Type:** Type
 - **Purpose:** Структурированные опции orient из `parseArgs`.
-- **Public Properties:** `task?: string[]`, `consumer?: string`, `file?: string[]`, `entity?: string`, `graph?: boolean`, `specs?: boolean`, `spec?: string`, `detail?: boolean`, `fuzzy?: boolean`, `dir?: string`, `maxResults?: number`, `keyword?: string`, `recursive?: boolean`
+- **Public Properties:** `task?: string[]`, `consumer?: string[]`, `file?: string[]`, `entity?: string[]`, `graph?: boolean`, `specs?: boolean`, `spec?: string[]`, `detail?: boolean`, `fuzzy?: boolean`, `dir?: string`, `depth?: number`, `maxResults?: number`, `keyword?: string`, `recursive?: boolean`
 
 ### `OrientContext`
 
@@ -69,16 +69,16 @@
 ### `buildIndex`
 
 - **Type:** Function
-- **Purpose:** Построение индекса проекта: сканирование `.ts` + `.spec.md` файлов → `OrientContext`.
+- **Purpose:** Построение индекса проекта: сканирование `.ts`/`.tsx`/`.go` + `.spec.md` файлов → `OrientContext`.
 - **Signature:** `(rootDir: string) => OrientContext`
-- **Contract:** Рекурсивное сканирование, исключение `node_modules/`, `dist/`, `.git/`. Парсинг file-header каждого `.ts` файла. Построение индексов: task → files, consumer → files, entity → files.
+- **Contract:** Рекурсивное сканирование, исключение `node_modules/`, `.git/`, `dist/`, `coverage/`, `build/`, `out/`, скрытых (`.`-префикс) — владелец списка — FR-OR-01 в cli.spec.md. Парсинг file-header каждого `.ts`/`.tsx`/`.go` файла через `extractHeader` (граница header по расширению — см. `extractHeader`; для `.go` без `package`-клаузы header пуст). Построение индексов: task → files, consumer → files, entity → files. Entity-индекс строится только по `.ts`/`.tsx` (DbcJsDocParser TS-only); `.go`-файл в entity-индекс не попадает, `@exports:` = 0 (D-007).
 
 ### `damerauLevenshtein`
 
 - **Type:** Function
-- **Purpose:** Вычисление расстояния Дамерау-Левенштейна для fuzzy-поиска сущностей.
+- **Purpose:** Вычисление расстояния Дамерау-Левенштейна для fuzzy-поиска сущностей и потребителей.
 - **Signature:** `(a: string, b: string) => number`
-- **Contract:** Поддерживает транспозиции соседних символов. Используется `--entity --fuzzy` для поиска с опечатками.
+- **Contract:** Поддерживает транспозиции соседних символов. Используется `--entity --fuzzy` и `--consumer --fuzzy` для поиска с опечатками, а также в скоринге S4 (FR-OR-17).
 
 ### `hints`
 
@@ -91,21 +91,22 @@
 
 ### Аргументы
 
-| Флаг                | Кратко | Описание                                                       |
-| ------------------- | ------ | -------------------------------------------------------------- |
-| `<keyword>`         | —      | Поиск по ключевому слову в `@file:` описании (позиционный)     |
-| `--task=<id>`       | —      | Поиск файлов по ID задачи; repeatable для нескольких ID        |
-| `--consumer=<name>` | —      | Поиск файлов, потребляющих указанный модуль                    |
-| `--file=<path>`     | —      | Детальный просмотр файла (header + exports + DBC); repeatable  |
-| `--entity=<name>`   | —      | Поиск экспортируемой сущности по имени                         |
-| `--graph`           | —      | Показать граф зависимостей (кто что потребляет)                |
-| `--recursive`       | —      | Для `--graph`: показать транзитивные зависимости               |
-| `--specs`           | —      | Обзор всех спек и связанных с ними задач                       |
-| `--spec=<path>`     | —      | Поиск файлов, связанных с конкретной спекой                    |
-| `--detail`          | —      | Показать экспорты для каждого файла (в карте проекта и поиске) |
-| `--fuzzy`           | —      | Включить fuzzy-поиск для `--entity` (Дамерау-Левенштейн)       |
-| `--dir=<path>`      | —      | Фильтровать результаты по директории                           |
-| `--max-results=<n>` | —      | Ограничить количество результатов                              |
+| Флаг                | Кратко | Описание                                                                                                               |
+| ------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `<keyword>`         | —      | Поиск по ключевому слову в `@file:` описании и `@purpose` сущностей (позиционный); для `.go` — только `@file:` (D-007) |
+| `--task=<id>`       | —      | Поиск файлов по ID задачи; repeatable для нескольких ID                                                                |
+| `--consumer=<name>` | —      | Поиск файлов, потребляющих указанный модуль; repeatable                                                                |
+| `--file=<path>`     | —      | Детальный просмотр файла (header + exports + DBC); repeatable. Для `.go` блок exports пуст (D-007)                     |
+| `--entity=<name>`   | —      | Поиск экспортируемой сущности по имени; repeatable; для `.go` сущности не находятся (D-007)                            |
+| `--graph`           | —      | Показать граф зависимостей (кто что потребляет)                                                                        |
+| `--recursive`       | —      | Для `--graph`: показать транзитивные зависимости                                                                       |
+| `--specs`           | —      | Обзор всех спек и связанных с ними задач                                                                               |
+| `--spec=<path>`     | —      | Поиск файлов, связанных с конкретной спекой; repeatable                                                                |
+| `--detail`          | —      | Показать экспорты для каждого файла (S1–S4: карта проекта и списки файлов, FR-OR-27)                                   |
+| `--fuzzy`           | —      | Включить fuzzy-поиск для `--entity` и `--consumer` (Дамерау-Левенштейн, FR-OR-31)                                      |
+| `--dir=<path>`      | —      | Фильтровать результаты по директории                                                                                   |
+| `--depth=<n>`       | —      | Глубина раскрытия дерева (S1, S7 recursive). По умолчанию 2 (FR-OR-29)                                                 |
+| `--max-results=<n>` | —      | Ограничить количество результатов                                                                                      |
 
 ### Golden DX
 
@@ -130,6 +131,9 @@ $ gennady orient "merge conflict"
 
 # --- S5: детальный взгляд на файл ---
 $ gennady orient --file=services/dbc/parser/dbc-parser.types.ts
+
+# --- S5 для .go: header показан, блок exports пуст (D-007) ---
+$ gennady orient --file=services/go-worker/main.go
 
 # --- S6: поиск сущности ---
 $ gennady orient --entity=DbcJsDocParser
@@ -172,7 +176,7 @@ cli/cmd/orient/
 │   ├── query-keyword.ts    # S4: поиск по ключевым словам
 │   ├── query-spec.ts       # S9: поиск по спеке
 │   ├── query-task.ts       # S2: поиск по @tasks:
-│   └── scan-files.ts       # Рекурсивное сканирование .ts файлов
+│   └── scan-files.ts       # Рекурсивное сканирование .ts/.tsx/.go файлов
 └── render/
     ├── render-detail.ts    # S5: детальный рендеринг файла
     ├── render-file-list.ts # Рендеринг списка файлов
@@ -208,7 +212,7 @@ cli/cmd/orient/
 **S5 (детальный файл):**
 
 1. `extractHeader(file)` → header-аннотации
-2. DBC-парсер → экспортируемые сущности с контрактами
+2. DBC-парсер → экспортируемые сущности с контрактами. Для `.go` DBC-парсер не вызывается, `dbcExports = []` (D-007)
 3. `renderDetail(file, header, dbcExports)` → полный вывод
 4. `hints('detail')` → подсказки
 
@@ -221,18 +225,18 @@ cli/cmd/orient/
 - **Why:** Все S1-S9 хендлеры работают с одним и тем же набором данных. `buildIndex` делает один проход по ФС, строит все индексы. Без этого каждый хендлер сканировал бы ФС заново.
 - **Rejected alternatives:** Ленивая загрузка по требованию (проще код, но O(N×M) чтений ФС для нескольких запросов).
 
-### D-002 — Дамерау-Левенштейн для fuzzy-поиска сущностей
+### D-002 — Дамерау-Левенштейн для fuzzy-поиска сущностей и потребителей
 
 - **Status:** active
 - **Recorded:** session Discovery, cli/orient
-- **Why:** Дамерау-Левенштейн лучше учитывает опечатки (транспозиции соседних символов) чем классический Левенштейн. `DbcJdocParsr` → `DbcJsDocParser` — транспозиция `od` → `do`.
+- **Why:** Дамерау-Левенштейн лучше учитывает опечатки (транспозиции соседних символов) чем классический Левенштейн. `DbcJdocParsr` → `DbcJsDocParser` — транспозиция `od` → `do`. Тот же механизм используется `--consumer --fuzzy` (FR-OR-31).
 - **Rejected alternatives:** Левенштейн (хуже для опечаток-перестановок), Soundex/Metaphone (для фонетического поиска, не для имён).
 
 ### D-003 — Разделение query/render слоёв
 
 - **Status:** active
 - **Recorded:** session Discovery, cli/orient
-- **Why:** Query-функции (`query*`) — pure: получают данные, возвращают результаты. Render-функции (`render*`) — форматируют вывод. Разделение позволяет тестировать логику поиска отдельно от форматирования.
+- **Why:** Query-функции (`query*`) — чистые: получают данные, возвращают результаты. Render-функции (`render*`) — форматируют вывод. Разделение позволяет тестировать логику поиска отдельно от форматирования.
 - **Rejected alternatives:** Монолитные хендлеры (query + render в одной функции — сложнее тестировать).
 
 ### D-004 — `--graph` и `<keyword>` — взаимоисключающие
@@ -255,6 +259,14 @@ cli/cmd/orient/
 - **Recorded:** session Discovery, cli/orient
 - **Why:** После каждого режима orient выводит релевантные подсказки: например, после S1 — `--detail`, `--task=<id>`, `<keyword>`. Это направляет пользователя (человека или агента) к следующему действию.
 - **Rejected alternatives:** Без подсказок (пользователь не знает что доступно). Статический help после каждого вывода (избыточно).
+
+### D-007 — Индексация `.go` на уровне file-header (v1)
+
+- **Status:** active
+- **Recorded:** session Discovery, cli/orient, refine (волна infra-golang)
+- **Why:** оператор: «Текстовый уровень», «В дефолт, без флагов». `extractHeader` текстовый, Go разделяет синтаксис `//`-комментариев — header-индексы (task, consumer, keyword по `@file:`) работают без нового кода парсинга. Consumer-индекс включает `.go`, поэтому S3 и S7-граф содержат `.go`-узлы. Извлечение сущностей отложено: `DbcJsDocParser` TS-only, а формат Go-контрактов определит правило `golang-rules` (scope `infra-golang`) — до его появления реализовывать нечего (cli D-019). `.go`-файл в entity-индекс не попадает, `@exports:` = 0; в S5 блок exports пуст.
+- **Risk accepted:** keyword-поиск (S4) находит `.go` только по `@file:`, не по `@purpose` сущностей; `--entity` (S6) `.go`-сущности не находит.
+- **Rejected alternatives:** Go-парсер в orient сразу (тащит tree-sitter/regex-зоопарк без спецификации формата); исключить `.go` из сканирования до полного паритета (теряется навигация по mixed-репо — основной кейс волны).
 
 ## 7. File Structure
 
@@ -300,7 +312,8 @@ cli/cmd/orient/
 - **Named abstractions:** `orientCommand`, `OrientOptions`, `OrientContext`, `buildIndex`, `queryTask/Consumer/Keyword/Entity/Graph/Spec`, `damerauLevenshtein`, `hints`, `renderTree/FileList/Detail/Search/Graph/Specs`
 - **Open risks:**
   - `orientCommand` вызывает `process.exit` — тесты должны мокать `process.exit`
-  - `buildIndex` делает полный скан ФС — latency на больших проектах
-  - DBC-парсер — внешняя зависимость; orient должен gracefully деградировать при его отсутствии
-  - Fuzzy-поиск (`--entity --fuzzy`) — O(n²) по количеству сущностей, может быть медленным на больших проектах
+  - `buildIndex` делает полный скан ФС — задержка на больших проектах
+  - DBC-парсер — внешняя зависимость; orient должен корректно деградировать при его отсутствии
+  - `--entity` (S6) не находит `.go`-сущности, а S4 по `.go` ищет только по `@file:` (D-007) — агент может ложно считать сущность отсутствующей
+  - Fuzzy-поиск (`--entity`/`--consumer --fuzzy`) — O(n²) по размеру соответствующего индекса (сущностей или потребителей), может быть медленным на больших проектах
   - Файловая структура зрелая (20 файлов) — рефакторинг должен сохранять публичные контракты модулей
