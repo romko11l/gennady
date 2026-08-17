@@ -104,6 +104,10 @@ graph TD
     TSK-71[TSK-71: resolveDiscussion port+adapter (vcs)]
     TSK-71 --> TSK-72
     TSK-72[TSK-72: vcs-reply resolve/reopen]
+    TSK-98[TSK-98: knowledge.xml registration (infra-golang)] --> TSK-99
+    TSK-98 --> TSK-100
+    TSK-99[TSK-99: lint — поддержка .go]
+    TSK-100[TSK-100: orient — индексация .go]
 ```
 
 ## Tracker
@@ -142,9 +146,12 @@ graph TD
 | [TSK-69](vcs-approve/vcs-approve.task-69.md)                   | vcs-approve: команда approve GitLab MR через API                           | vcs-approve          | TSK-67, TSK-68                 | `[x]` DONE | 0       |
 | [TSK-70](vcs-refactor/vcs-refactor.task-70.md)                 | Рефакторинг review-issues, vcs-reply, vcs-worktree на vcs-context-resolver | N/A                  | TSK-68                         | `[x]` DONE | 0       |
 | [TSK-72](vcs-reply-resolve/vcs-reply-resolve.task-72.md)       | vcs-reply: resolve/reopen discussion через stdin JSON                      | vcs-reply            | TSK-71                         | `[x]` DONE | 0       |
+| [TSK-99](lint/cli-lint.task-99.md)                             | lint: поддержка `.go` (текстовый набор проверок)                           | lint                 | TSK-98                         | `[ ]` TODO | 0       |
+| [TSK-100](orient/orient.task-100.md)                           | orient: индексация `.go` на уровне file-header                             | orient               | TSK-98                         | `[ ]` TODO | 0       |
 
 ## Notes
 
 - TSK-11 (dbc refine: опция content) — внешняя зависимость для TSK-15
 - `cli/gennady.ts` и `cli/AGENTS.md` обновляются в TSK-16, TSK-24, TSK-53, TSK-55
 - `cli/cmd/lint/` уже существует (пустая, с устаревшим `lint-cmd.task.spec.md`)
+- TSK-98 — cross-scope зависимость TSK-99/TSK-100: живёт в scope infra-golang ([tasks/infra-golang/](../infra-golang/README.md)), регистрирует Go-правила в `ai/directives/knowledge.xml`

@@ -2,13 +2,13 @@
 
 ## 1. Module Vision
 
-Модуль `lint` — команда `gennady lint`: многослойная валидация TypeScript-файлов (file header, anchor-разметка, язык контрактов/хедеров, DBC-контракты, дисциплина отключений, лимит инвариантов, запрет anchor-разделителей в теле класса, минимальная наполненность регионов) с ESLint-совместимым выводом и autofix. Принимает файлы и директории — директории обходятся рекурсивно, собираются файлы поддерживаемых расширений (`.ts`, `.tsx`).
+Модуль `lint` — команда `gennady lint`: многослойная валидация TypeScript- и Go-файлов (file header, anchor-разметка, язык контрактов/хедеров, DBC-контракты, дисциплина отключений, лимит инвариантов, запрет anchor-разделителей в теле класса, минимальная наполненность регионов) с ESLint-совместимым выводом и autofix. Принимает файлы и директории — директории обходятся рекурсивно, собираются файлы поддерживаемых расширений (`.ts`, `.tsx`, `.go`). К `.go` применяются только текстовые проверки (v1, D-013).
 
 → Parent scope: [../cli.spec.md](../cli.spec.md)
 
 ## 2. Entity Inventory (Closed-World)
 
-_Это полный список сущностей модуля. Любое введение сущности execution-агентом помимо этого списка считается drift'ом и требует обновления spec._
+_Это полный список сущностей модуля. Любое введение сущности execution-агентом помимо этого списка считается отклонением от спеки и требует её обновления._
 
 | Name                   | Type         | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ---------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,25 +17,26 @@ _Это полный список сущностей модуля. Любое в
 | `LintOptions`          | Value Object | Опции запуска: `files` (абсолютные пути после `resolveTargets`), `autofix`, `gitMode`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `LintReport`           | Value Object | Результат линтинга: `errors`, `autoFixed`, `taskPaths`, `specPaths`, `exitCode`, `format()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `FileHeaderCheck`      | Service      | Проверка `// @file:` и `// @consumers:` в начале файла                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `LanguageCheck`        | Service      | Проверка языка: JSDoc-контракты и file headers (`@file:`, `@consumers:`) — только английский. Кириллица → `ERR_CLI_LINT_NON_ENGLISH`.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `LanguageCheck`        | Service      | Проверка языка: JSDoc-контракты и file headers (`@file:`, `@consumers:`) — только английский. Кириллица → `ERR_CLI_LINT_NON_ENGLISH`. Для `.go` активна только file-header часть (JSDoc-часть — no-op, D-013).                                                                                                                                                                                                                                                                                                                                                                                  |
 | `AnchorCheck`          | Service      | Проверка парности и вложенности `// #region START/END`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `DbcContractCheck`     | Service      | Адаптер к `DbcTsLinter`: вызов `lint()` / `lintAndFix()` с контентом                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `DisablesCheck`        | Service      | Проверка дисциплины отключений TypeScript / линтера (`@ts-ignore`, `@ts-nocheck`, `@ts-expect-error`, `eslint-disable*`): каждый маркер обязан в той же строке нести (a) ссылку `D-\d+` на Decision Log, (b) purpose (≥ 8 непробельных символов после удаления маркера и токена `D-NNN`). Реализация политики D-007 из `cli.spec.md`.                                                                                                                                                                                                                                                           |
 | `InvariantCountCheck`  | Service      | Проверка лимита инвариантов: подсчитывает `@invariant` в JSDoc-контрактах и `invariant:` в регион-комментариях на каждую экспортируемую сущность. Превышение порога → `ERR_CLI_LINT_TOO_MANY_INVARIANTS`.                                                                                                                                                                                                                                                                                                                                                                                       |
 | `AnchorClassBodyCheck` | Service      | Проверка, что `// #region START` / `// #endregion END` не находятся на уровне тела класса (между декларациями методов). Допустимы только внутри тел методов/функций/геттеров/сеттеров. Нарушение → `ERR_CLI_LINT_ANCHOR_AT_CLASS_BODY`.                                                                                                                                                                                                                                                                                                                                                         |
 | `AnchorThinCheck`      | Service      | Проверка минимальной наполненности регионов: внутри `#region START` / `#endregion END` должно быть ≥ 2 meaningful строк кода (не пустых, не комментариев, не маркеров региона). Регионы, оборачивающие только комментарии — ошибка с предложением оставить комментарий и убрать обёртку. Нарушение → `ERR_CLI_LINT_ANCHOR_TOO_THIN`.                                                                                                                                                                                                                                                            |
-| `WordCountCheck`       | Service      | Проверка длины описаний JSDoc-тегов и file-header строк: считает слова (split по пробелам) в `@param`, `@returns`, `@purpose`, `@implements`, `@invariant`, `@sideEffect`, `@consumer`, `@see` и `// @file:`, `// @consumers:`. Описание = текст от тега до следующего тега или `*/`. Превышение порога → `ERR_CLI_LINT_TAG_TOO_MANY_WORDS`. Порог по умолчанию: 25 слов, настраивается через `--max-words <n>`.                                                                                                                                                                                |
+| `WordCountCheck`       | Service      | Проверка длины описаний JSDoc-тегов и file-header строк: считает слова (split по пробелам) в `@param`, `@returns`, `@purpose`, `@implements`, `@invariant`, `@sideEffect`, `@consumer`, `@see` и `// @file:`, `// @consumers:`. Описание = текст от тега до следующего тега или `*/`. Превышение порога → `ERR_CLI_LINT_TAG_TOO_MANY_WORDS`. Порог по умолчанию: 25 слов, настраивается через `--max-words <n>`. Для `.go` активна только file-header часть (JSDoc-часть — no-op, D-013)                                                                                                        |
 | `RegionCommentCheck`   | Service      | Проверка количества комментариев в теле региона и длины START-аннотации. Считает любые `//` и `/*` строки внутри региона (исключая маркеры `#region`/`#endregion`). Аннотация на START-строке проверяется на лимит слов (по умолчанию 30, не настраивается). Комментарии в теле — абсолютный лимит (по умолчанию 3), настраивается через `--max-region-comments <n>`. Нарушения → `ERR_CLI_LINT_REGION_TOO_MANY_COMMENTS`, `ERR_CLI_LINT_REGION_START_ANNOTATION_TOO_LONG`. Вложенные регионы: комментарии внутренних регионов засчитываются внешним. Дополняет `AnchorThinCheck`, не заменяет. |
+| `FileHeaderEndLine`    | Function     | Pure-helper: номер строки границы file-header по расширению файла (`.ts`/`.tsx` — строка первого `import`; `.go` — строка `package`-клаузы). Общая для `FileHeaderCheck`, `WordCountCheck`, `LanguageCheck`                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## 3. Entity Surfaces
 
 ### `LintCommand`
 
 - **Type:** Service
-- **Purpose:** Точка входа команды `gennady lint`. Парсинг аргументов, резолвинг целей (файлы + директории → плоский список `.ts`/`.tsx`), оркестрация проверок, резолвинг ссылок на spec/task файлы (только для файлов с ошибками), вывод.
+- **Purpose:** Точка входа команды `gennady lint`. Парсинг аргументов, резолвинг целей (файлы + директории → плоский список `.ts`/`.tsx`/`.go`), выбор набора проверок по расширению файла (для `.go` — только текстовый набор, D-013), оркестрация проверок, резолвинг ссылок на spec/task файлы (только для файлов с ошибками), вывод.
 - **Public Operations:**
   - `run(args: string[]) → Promise<LintReport>` — выполнить линтинг
-  - `resolveTargets(targets: string[]) → { files: string[]; errors: LintError[] }` — рекурсивно обойти директории, собрать файлы поддерживаемых расширений. `files` — уникальный, отсортированный список абсолютных путей к `.ts`/`.tsx`. `errors` — ошибки для целей, которые не удалось обработать (ENOENT, EACCES). Файлы других расширений молча игнорируются
+  - `resolveTargets(targets: string[]) → { files: string[]; errors: LintError[] }` — рекурсивно обойти директории, собрать файлы поддерживаемых расширений. `files` — уникальный, отсортированный список абсолютных путей к `.ts`/`.tsx`/`.go`. `errors` — ошибки для целей, которые не удалось обработать (ENOENT, EACCES). Файлы других расширений молча игнорируются
 - **Lifecycle:** stateless; создаётся и вызывается один раз на запуск
 - **Errors & Degradation:** Не кидает исключений. Отсутствие git → ошибка при `--staged`. Нет целей → пустой отчёт.
 - **Consumers:**
@@ -45,7 +46,7 @@ _Это полный список сущностей модуля. Любое в
 ### `LintError`
 
 - **Type:** Value Object
-- **Purpose:** Единая модель ошибки для всех трёх проверок. ESLint-совместимый формат.
+- **Purpose:** Единая модель ошибки для всех проверок модуля. ESLint-совместимый формат.
 - **Public Properties:**
   - `file: string` — путь к файлу
   - `line: number` — строка (1-based)
@@ -55,7 +56,7 @@ _Это полный список сущностей модуля. Любое в
   - `message: string` — описание + конкретное действие
 - **Lifecycle:** immutable value object
 - **Consumers:**
-  - Internal: `LintReport`, `FileHeaderCheck`, `AnchorCheck`, `DbcContractCheck`, `LanguageCheck`
+  - Internal: `LintReport`, `LintCommand`, все проверки (`FileHeaderCheck`, `AnchorCheck`, `DbcContractCheck`, `LanguageCheck`, `DisablesCheck`, `InvariantCountCheck`, `AnchorClassBodyCheck`, `AnchorThinCheck`, `WordCountCheck`, `RegionCommentCheck`)
   - External: N/A
 
 ### `LintOptions`
@@ -92,7 +93,7 @@ _Это полный список сущностей модуля. Любое в
 ### `FileHeaderCheck`
 
 - **Type:** Service
-- **Purpose:** Проверка наличия `// @file:` и `// @consumers:` в начале TypeScript-файла (до первого `import`).
+- **Purpose:** Проверка наличия `// @file:` и `// @consumers:` в начале файла (`.ts`/`.tsx` — до первого `import`; `.go` — до `package`-клаузы).
 - **Public Operations:**
   - `check(content: string, filePath: string) → LintError[]` — проверить контент файла
 - **Lifecycle:** stateless; pure function
@@ -128,7 +129,7 @@ _Это полный список сущностей модуля. Любое в
 ### `LanguageCheck`
 
 - **Type:** Service
-- **Purpose:** Проверка языка: JSDoc-контракты (DbC: `@purpose`, `@implements`, `@invariant`, `@param`, `@returns`, `@consumer`, `@sideEffect`) и file headers (`// @file:`, `// @consumers:`) — только английский. Кириллица → ошибка.
+- **Purpose:** Проверка языка: JSDoc-контракты (DbC: `@purpose`, `@implements`, `@invariant`, `@param`, `@returns`, `@consumer`, `@sideEffect`) и file headers (`// @file:`, `// @consumers:`) — только английский. Кириллица → ошибка. Для `.go` активна только file-header часть (JSDoc-часть — no-op, D-013).
 - **Public Operations:**
   - `check(content: string, filePath: string) → LintError[]` — проверить контент файла на наличие кириллицы
 - **Lifecycle:** stateless; pure function
@@ -149,6 +150,21 @@ _Это полный список сущностей модуля. Любое в
   - Маркер с `D-\d+` но без достаточного purpose-обоснования → `ERR_CLI_LINT_DISABLE_MISSING_PURPOSE`
 - **Consumers:**
   - Internal: `LintCommand`
+  - External: N/A
+
+### `FileHeaderEndLine`
+
+- **Type:** Function
+- **Purpose:** Граница зоны file-header по расширению файла. Общий helper для `FileHeaderCheck`, `WordCountCheck`, `LanguageCheck` (D-013).
+- **Public Operations:**
+  - `fileHeaderEndLine(content: string, filePath: string) → number` — 1-based номер строки границы; header-зона = строки строго выше неё
+- **Lifecycle:** stateless; pure function
+- **Errors & Degradation:** Не кидает исключений. Маркер границы не найден: `.ts`/`.tsx` — граница = первая строка ПОСЛЕ leading-блока `//`-комментариев (блок = непрерывная последовательность `//`-строк, начиная с первой строки файла; `//`-строка определяется после trimStart; первая не-`//` строка, включая пустую, завершает блок и является границей; нет блока → 1, header-зона пуста; блок продолжается до конца файла → граница = `lines.length + 1`, header-зона = весь файл; shebang/`/*`-строка первой строкой → блок пуст, граница = 1 — намеренно); `.go` без `package`-клаузы → 1 (header-зона пуста)
+- **Contract:**
+  - Расширение извлекается из `filePath`, сравнение регистро-независимое
+  - `.ts`/`.tsx`: граница — строка первого `import`; `.go`: строка `package`-клаузы (даже если ниже есть `import`)
+- **Consumers:**
+  - Internal: `FileHeaderCheck`, `WordCountCheck`, `LanguageCheck`
   - External: N/A
 
 ### Value Objects
@@ -188,7 +204,7 @@ ERR_CLI_LINT_REGION_START_ANNOTATION_TOO_LONG = 'ERR_CLI_LINT_REGION_START_ANNOT
 
 #### Service: `FileHeaderCheck`
 
-- **Purpose:** Проверка file header в TypeScript-файле: наличие `// @file:` и `// @consumers:`.
+- **Purpose:** Проверка file header в `.ts`/`.tsx`/`.go` файле: наличие `// @file:` и `// @consumers:`.
 - **Consumers:**
   - Internal: `LintCommand`
   - External: N/A
@@ -206,7 +222,7 @@ ERR_CLI_LINT_REGION_START_ANNOTATION_TOO_LONG = 'ERR_CLI_LINT_REGION_START_ANNOT
   - Отсутствие `// @file:` → `ERR_CLI_LINT_MISSING_FILE`
   - Отсутствие `// @consumers:` → `ERR_CLI_LINT_MISSING_CONSUMERS`
 - Invariants:
-  - Проверяет только строки до первого `import`
+  - Проверяет только строки file-header: в `.ts`/`.tsx` — до первого `import`, в `.go` — до `package`-клаузы (границу возвращает `FileHeaderEndLine`)
   - Не кидает исключений
 
 #### Service: `AnchorCheck`
@@ -282,7 +298,8 @@ ERR_CLI_LINT_REGION_START_ANNOTATION_TOO_LONG = 'ERR_CLI_LINT_REGION_START_ANNOT
   - Каждый кириллический символ в file header (`// @file:`, `// @consumers:`) → `ERR_CLI_LINT_NON_ENGLISH`
   - Каждый кириллический символ в JSDoc-блоке (`/** ... */`) → `ERR_CLI_LINT_NON_ENGLISH`
 - Invariants:
-  - Проверяет ТОЛЬКО строки file header (до первого `import`) и строки внутри `/** ... */` блоков
+  - Проверяет ТОЛЬКО строки file header (в `.ts`/`.tsx` — до первого `import`, в `.go` — до `package`-клаузы; границу возвращает `FileHeaderEndLine`) и строки внутри `/** ... */` блоков
+  - Для `.go` активна только file-header часть: JSDoc-блоки в Go не определены, JSDoc-часть — no-op
   - Обычные `//` комментарии и строковые литералы — вне зоны проверки
   - Чистая функция, не зависит от внешнего состояния
   - Не кидает исключений
@@ -440,7 +457,7 @@ ERR_CLI_LINT_REGION_START_ANNOTATION_TOO_LONG = 'ERR_CLI_LINT_REGION_START_ANNOT
 ### `WordCountCheck`
 
 - **Type:** Service
-- **Purpose:** Проверка длины описаний JSDoc-тегов и file-header строк. Считает слова (split по пробелам) в описании каждого тега. Граница описания — от имени тега до следующего тега или закрывающего `*/`. File-header строки (`// @file:`, `// @consumers:`) проверяются до первого `import`.
+- **Purpose:** Проверка длины описаний JSDoc-тегов и file-header строк. Считает слова (split по пробелам) в описании каждого тега. Граница описания — от имени тега до следующего тега или закрывающего `*/`. File-header строки (`// @file:`, `// @consumers:`) проверяются в зоне file-header (в `.ts`/`.tsx` — до первого `import`, в `.go` — до `package`-клаузы; границу возвращает `FileHeaderEndLine`). Для `.go` активна только file-header часть (JSDoc-часть — no-op, D-013).
 - **Public Operations:**
   - `check(content: string, filePath: string, maxWords: number) → LintError[]` — проверить файл на превышение лимита слов
 - **Lifecycle:** stateless; pure function
@@ -462,7 +479,8 @@ ERR_CLI_LINT_REGION_START_ANNOTATION_TOO_LONG = 'ERR_CLI_LINT_REGION_START_ANNOT
 - Invariants:
   - Слова считаются split по пробелам, непустые токены
   - Граница описания JSDoc-тега: от имени тега до следующего `@`-тега или закрытия `*/`
-  - File-header: проверяет только строки до первого `import`
+  - File-header: проверяет только строки file-header (в `.ts`/`.tsx` — до первого `import`, в `.go` — до `package`-клаузы; границу возвращает `FileHeaderEndLine`)
+  - Для `.go` активна только file-header часть: JSDoc-теги в Go не определены, JSDoc-часть — no-op
   - Чистая функция, не зависит от внешнего состояния
   - Не кидает исключений
 
@@ -548,36 +566,46 @@ ERR_CLI_LINT_REGION_START_ANNOTATION_TOO_LONG = 'ERR_CLI_LINT_REGION_START_ANNOT
 
 ### Supported Extensions
 
-Линтер объявляет поддерживаемые расширения: `.ts`, `.tsx`. При обходе директорий и явной передаче файлов — линтер собирает ТОЛЬКО файлы этих расширений. Файлы с другими расширениями молча игнорируются — это не ошибка, а штатная фильтрация. Линтер линтит только то, что умеет.
+Линтер объявляет поддерживаемые расширения: `.ts`, `.tsx`, `.go`. При обходе директорий и явной передаче файлов — линтер собирает ТОЛЬКО файлы этих расширений. Файлы с другими расширениями молча игнорируются — это не ошибка, а штатная фильтрация. Линтер линтит только то, что умеет.
 
-Сравнение расширений — **регистро-независимое** (`.TS` ≡ `.ts`, `.Tsx` ≡ `.tsx`).
+Сравнение расширений — **регистро-независимое** (`.TS` ≡ `.ts`, `.Tsx` ≡ `.tsx`, `.GO` ≡ `.go`).
+
+**Применимость проверок по языкам (v1):**
+
+Текстовые проверки применяются ко всем расширениям — Go разделяет синтаксис `//`-комментариев, адаптация не нужна: `FileHeaderCheck`, `AnchorCheck`, `AnchorThinCheck`, `RegionCommentCheck`, `DisablesCheck`, `LanguageCheck` (file-header часть), `WordCountCheck` (file-header часть).
+
+Проверки, завязанные на JSDoc/AST TypeScript, `.go`-файл пропускают (это не ошибка): `DbcContractCheck`, `InvariantCountCheck`, `AnchorClassBodyCheck`, JSDoc-части `WordCountCheck` и `LanguageCheck`. Формат Go-контрактов определит правило `golang-rules` (scope `infra-golang`) — до его появления AST-паритет отложен (cli D-019).
+
+Граница file-header для `.go` — строки до `package`-клаузы (аналог «до первого `import`» в `.ts`/`.tsx`).
+
+**Механизм пропуска:** набор проверок выбирает `LintCommand` по расширению файла — для `.go` вызывается только текстовый набор, JSDoc/AST-проверки не вызываются вообще (сигнатуры проверок не меняются). Границу file-header вычисляет общий pure-helper `FileHeaderEndLine(content, filePath)`; его используют `FileHeaderCheck`, `WordCountCheck`, `LanguageCheck` — ветвление «file-header часть / JSDoc-часть» живёт внутри этих трёх проверок, остальные о файлах `.go` не знают.
 
 ### Directory Resolution Contract (`resolveTargets`)
 
 **Правила обхода директорий:**
 
-| Правило                                   | Поведение                                                                                                 |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Рекурсивность                             | По умолчанию, без флага `--recursive`                                                                     |
-| Фильтр расширений                         | Только `.ts`, `.tsx` (регистро-независимо). Остальные файлы — молча игнорируются, включая явно переданные |
-| Дедупликация                              | Файлы возвращаются уникальными. Если файл передан явно и он же найден в директории — один экземпляр       |
-| Сортировка                                | Результат отсортирован по абсолютному пути (детерминированный порядок)                                    |
-| Относительные пути                        | Нормализуются в абсолютные через `path.resolve()`                                                         |
-| Символические ссылки                      | Не следуем. `lstat` вместо `stat`; symlink-директории не обходятся                                        |
-| Скрытые директории (`.`-префикс)          | Пропускаются (`.git`, `.DS_Store`). Скрытые файлы — пропускаются                                          |
-| `node_modules`                            | Пропускается при рекурсивном обходе                                                                       |
-| `dist`, `coverage`, `build`, `out`        | Пропускаются при рекурсивном обходе                                                                       |
-| Пустая директория                         | Ошибок нет, файлов нет                                                                                    |
-| Несуществующий путь (`ENOENT`)            | Ошибка `ERR_CLI_LINT_RESOLVE_FAILED` в `errors[]`, цель пропускается                                      |
-| Нет прав на чтение (`EACCES`)             | Ошибка `ERR_CLI_LINT_RESOLVE_FAILED` в `errors[]`, цель пропускается                                      |
-| Спецсимволы / пробелы / кириллица в путях | Корректная обработка через `fs` API                                                                       |
+| Правило                                   | Поведение                                                                                                        |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Рекурсивность                             | По умолчанию, без флага `--recursive`                                                                            |
+| Фильтр расширений                         | Только `.ts`, `.tsx`, `.go` (регистро-независимо). Остальные файлы — молча игнорируются, включая явно переданные |
+| Дедупликация                              | Файлы возвращаются уникальными. Если файл передан явно и он же найден в директории — один экземпляр              |
+| Сортировка                                | Результат отсортирован по абсолютному пути (детерминированный порядок)                                           |
+| Относительные пути                        | Нормализуются в абсолютные через `path.resolve()`                                                                |
+| Символические ссылки                      | Не следуем. `lstat` вместо `stat`; symlink-директории не обходятся                                               |
+| Скрытые директории (`.`-префикс)          | Пропускаются (`.git`, `.DS_Store`). Скрытые файлы — пропускаются                                                 |
+| `node_modules`                            | Пропускается при рекурсивном обходе                                                                              |
+| `dist`, `coverage`, `build`, `out`        | Пропускаются при рекурсивном обходе                                                                              |
+| Пустая директория                         | Ошибок нет, файлов нет                                                                                           |
+| Несуществующий путь (`ENOENT`)            | Ошибка `ERR_CLI_LINT_RESOLVE_FAILED` в `errors[]`, цель пропускается                                             |
+| Нет прав на чтение (`EACCES`)             | Ошибка `ERR_CLI_LINT_RESOLVE_FAILED` в `errors[]`, цель пропускается                                             |
+| Спецсимволы / пробелы / кириллица в путях | Корректная обработка через `fs` API                                                                              |
 
 **Контракт `resolveTargets`:**
 
 - **Preconditions:**
   - `targets` — массив строк (пути к файлам или директориям, относительные или абсолютные)
 - **Postconditions:**
-  - `files` — уникальный, отсортированный список **абсолютных** путей к `.ts`/`.tsx` файлам
+  - `files` — уникальный, отсортированный список **абсолютных** путей к `.ts`/`.tsx`/`.go` файлам
   - `errors` — `LintError[]` для целей, которые не удалось обработать
   - Если после фильтрации не осталось валидных файлов → `files: []`, ошибки в `errors[]`. Команда завершается с пустым отчётом и `exitCode: 0`
   - Если есть и валидные файлы, и ошибки → валидные линтятся, ошибки выводятся в stderr
@@ -602,13 +630,15 @@ cli/cmd/lint/
 │   ├── dbc-contract.check.ts   # DbcContractCheck.check()
 │   ├── invariant-count.check.ts # InvariantCountCheck.check()
 │   ├── anchor-class-body.check.ts # AnchorClassBodyCheck.check()
-│   └── anchor-thin.check.ts       # AnchorThinCheck.check()
+│   ├── anchor-thin.check.ts       # AnchorThinCheck.check()
 │   ├── word-count.check.ts        # WordCountCheck.check()
 │   └── region-comment.check.ts    # RegionCommentCheck.check()
 ├── utils/
-│   └── resolve-references.fn.ts # loadTaskReferences(), extractTaskIdsFromHeader(), resolveReferencesForTasks()
+│   ├── resolve-references.fn.ts # loadTaskReferences(), extractTaskIdsFromHeader(), resolveReferencesForTasks()
+│   └── file-header-end.fn.ts    # FileHeaderEndLine()
 └── __tests__/
     ├── lint.cmd.test.ts
+    ├── resolve-targets.test.ts
     ├── file-header.check.test.ts
     ├── language.check.test.ts
     ├── anchor.check.test.ts
@@ -616,13 +646,16 @@ cli/cmd/lint/
     ├── dbc-contract.check.test.ts
     ├── invariant-count.check.test.ts
     ├── anchor-class-body.check.test.ts
-    └── anchor-thin.check.test.ts
+    ├── anchor-thin.check.test.ts
+    ├── word-count.check.test.ts
+    ├── region-comment.check.test.ts
+    └── file-header-end.test.ts
 ```
 
 **File Mapping:**
 
 - `lint.cmd.ts`: `LintCommand`
-- `lint.types.ts`: `LintError`, `LintOptions`, `LintReport`, 10 × `ERR_CLI_LINT_*`
+- `lint.types.ts`: `LintError`, `LintOptions`, `LintReport`, 18 × `ERR_CLI_LINT_*`
 - `checks/file-header.check.ts`: `FileHeaderCheck`
 - `checks/language.check.ts`: `LanguageCheck`
 - `checks/anchor.check.ts`: `AnchorCheck`
@@ -634,6 +667,7 @@ cli/cmd/lint/
 - `checks/word-count.check.ts`: `WordCountCheck`
 - `checks/region-comment.check.ts`: `RegionCommentCheck`
 - `utils/resolve-references.fn.ts`: `ResolvedReference`, `loadTaskReferences()`, `extractTaskIdsFromHeader()`, `resolveReferencesForTasks()`
+- `utils/file-header-end.fn.ts`: `FileHeaderEndLine`
 
 ## 6.1 Test Scenarios
 
@@ -645,9 +679,9 @@ cli/cmd/lint/
 | UT-02 | Один `.ts` файл (существует)                                         | `{ files: [absPath], errors: [] }`                                                  |
 | UT-03 | Один `.tsx` файл (существует)                                        | `{ files: [absPath], errors: [] }`                                                  |
 | UT-04 | Один `.js` файл (явно передан)                                       | `{ files: [], errors: [] }` — молча игнорируется                                    |
-| UT-05 | Директория с `.ts`, `.tsx`, `.js`, `.json`                           | `files` содержит только `.ts`/`.tsx`; `.js`/`.json` молча пропущены                 |
-| UT-06 | Вложенные директории (2 уровня)                                      | Рекурсивный сбор всех `.ts`/`.tsx` на всех уровнях                                  |
-| UT-07 | Расширение в верхнем регистре (`.TS`, `.TSX`)                        | Файлы попадают в `files` (регистро-независимое сравнение)                           |
+| UT-05 | Директория с `.ts`, `.tsx`, `.go`, `.js`, `.json`                    | `files` содержит только `.ts`/`.tsx`/`.go`; `.js`/`.json` молча пропущены           |
+| UT-06 | Вложенные директории (2 уровня)                                      | Рекурсивный сбор всех `.ts`/`.tsx`/`.go` на всех уровнях                            |
+| UT-07 | Расширение в верхнем регистре (`.TS`, `.TSX`, `.GO`)                 | Файлы попадают в `files` (регистро-независимое сравнение)                           |
 | UT-08 | Дубликат: файл + директория с этим же файлом                         | Файл в `files` ровно один раз                                                       |
 | UT-09 | Два одинаковых файла разными путями (symlink / relative vs absolute) | Дедупликация по `realpath`; один экземпляр                                          |
 | UT-10 | Несуществующий путь (`ENOENT`)                                       | `{ files: [], errors: [ERR_CLI_LINT_RESOLVE_FAILED] }`                              |
@@ -665,30 +699,56 @@ cli/cmd/lint/
 | UT-22 | Относительный путь → нормализация                                    | Все пути в `files` — абсолютные                                                     |
 | UT-23 | Пробелы в путях                                                      | Корректная обработка                                                                |
 | UT-24 | Кириллица в путях                                                    | Корректная обработка                                                                |
+| UT-25 | Один `.go` файл (явно передан)                                       | `{ files: [absPath], errors: [] }`                                                  |
+| UT-26 | Директория с `.go` и `.mod`/`.sum`                                   | Только `.go` в `files`; `.mod`/`.sum` молча пропущены                               |
+
+### Unit: `FileHeaderEndLine` (`file-header-end.test.ts`)
+
+| ID     | Сценарий                                            | Ожидаемый результат                                           |
+| ------ | --------------------------------------------------- | ------------------------------------------------------------- |
+| UT-27  | `.ts` файл: header + `import`                       | Граница — строка первого `import`                             |
+| UT-28  | `.go` файл: header + `package foo`                  | Граница — строка `package`-клаузы                             |
+| UT-28a | `.go` файл: header + `package foo` + `import (...)` | Граница — строка `package`, а не `import`                     |
+| UT-29  | `.go` файл без `import` вообще                      | Не «весь файл»: граница — `package`-клауза                    |
+| UT-30  | `.ts` файл без `import` (только header + код)       | Граница — первая строка ПОСЛЕ leading-блока `//`-комментариев |
+
+### Unit: Go-пропуск JSDoc/AST-проверок (`lint.cmd.test.ts`, мок набора проверок: текстовые проверки — реальные, JSDoc/AST-проверки замоканы; ассерт — какие проверки вызваны для `.go` и что ошибки текстовых проверок попадают в отчёт)
+
+| ID    | Сценарий                                                               | Ожидаемый результат                                                                 |
+| ----- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| UT-31 | `.go` файл без `// @file:` перед `package` (`// @consumers:` на месте) | `ERR_CLI_LINT_MISSING_FILE`                                                         |
+| UT-32 | `.go` файл с header после `package`-клаузы                             | Header не засчитан → `ERR_CLI_LINT_MISSING_FILE` + `ERR_CLI_LINT_MISSING_CONSUMERS` |
+| UT-33 | `.go` файл с JSDoc-подобным комментарием, без контракта                | Нет `ERR_DBC_LINT_*`: `DbcContractCheck` не вызывается                              |
+| UT-34 | `.go` файл с непарным `// #region START_X`                             | `ERR_CLI_LINT_ANCHOR_UNPAIRED_START` (AnchorCheck работает на `.go`)                |
+| UT-35 | `.go` файл с `@ts-ignore` в комментарии                                | `ERR_CLI_LINT_UNAUTHORIZED_DISABLE` (DisablesCheck текстовый, работает на `.go`)    |
+| UT-36 | `.go` файл без `package`-клаузы (невалидный)                           | Header-зона пуста → `ERR_CLI_LINT_MISSING_FILE` + `ERR_CLI_LINT_MISSING_CONSUMERS`  |
 
 ### Integration: `lint.cmd.test.ts` (CLI-обвязка)
 
-| ID    | Сценарий                                      | Ожидаемый результат                                                                   |
-| ----- | --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| IT-01 | Запуск без аргументов                         | Пустой отчёт, exit 0                                                                  |
-| IT-02 | Один `.ts` файл с ошибками                    | ESLint-формат ошибок в stdout, exit 1                                                 |
-| IT-03 | Один `.ts` файл без ошибок                    | Пустой stdout, exit 0                                                                 |
-| IT-04 | Явно передан `.js` файл                       | Пустой отчёт, exit 0 (молча игнорируется)                                             |
-| IT-05 | Директория с `.ts`/`.tsx` (есть ошибки)       | Все файлы пролинчены, агрегированный вывод ошибок, exit 1                             |
-| IT-06 | Директория без поддерживаемых файлов          | Пустой отчёт, exit 0                                                                  |
-| IT-07 | Смешанный ввод: файл + директория             | Дедупликация (если файл в директории — один экземпляр), exit по наличию ошибок        |
-| IT-08 | Несуществующий файл                           | `ERR_CLI_LINT_RESOLVE_FAILED` в stderr, exit 0                                        |
-| IT-09 | Файл без прав на чтение                       | `ERR_CLI_LINT_RESOLVE_FAILED` в stderr, exit 0                                        |
-| IT-10 | Частичный сбой: 1 валидный + 1 несуществующий | Валидный пролинчен, ошибка для несуществующего в stderr, exit по ошибкам линтинга     |
-| IT-11 | `--staged` без git-репозитория                | Ошибка в stderr, exit 0                                                               |
-| IT-12 | `--staged` с staged `.ts` файлами             | Линтятся только staged файлы, exit по ошибкам                                         |
-| IT-13 | `--staged` + позиционные цели                 | Ошибка: флаги взаимоисключающие, exit 1                                               |
-| IT-14 | `--autofix` с директорией                     | Исправлены dbc-ошибки во всех файлах, вывод `Auto-fixed: N error(s)`, exit по остатку |
-| IT-15 | `--staged --autofix`                          | Autofix применён к staged файлам, exit по остатку                                     |
-| IT-16 | Директория с 1000+ файлов (дымовой тест)      | Завершается без падения, в разумное время                                             |
-| IT-17 | Директория `node_modules/` передана явно      | Пустой отчёт (содержимое не обходится), exit 0                                        |
-| IT-18 | Все цели невалидны (3 несуществующих пути)    | 3 ошибки в stderr, пустой отчёт, exit 0                                               |
-| IT-19 | Пути с пробелами и кириллицей                 | Корректная обработка, ошибки линтинга с правильными путями                            |
+| ID    | Сценарий                                      | Ожидаемый результат                                                                         |
+| ----- | --------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| IT-01 | Запуск без аргументов                         | Пустой отчёт, exit 0                                                                        |
+| IT-02 | Один `.ts` файл с ошибками                    | ESLint-формат ошибок в stdout, exit 1                                                       |
+| IT-03 | Один `.ts` файл без ошибок                    | Пустой stdout, exit 0                                                                       |
+| IT-04 | Явно передан `.js` файл                       | Пустой отчёт, exit 0 (молча игнорируется)                                                   |
+| IT-05 | Директория с `.ts`/`.tsx` (есть ошибки)       | Все файлы пролинчены, агрегированный вывод ошибок, exit 1                                   |
+| IT-06 | Директория без поддерживаемых файлов          | Пустой отчёт, exit 0                                                                        |
+| IT-07 | Смешанный ввод: файл + директория             | Дедупликация (если файл в директории — один экземпляр), exit по наличию ошибок              |
+| IT-08 | Несуществующий файл                           | `ERR_CLI_LINT_RESOLVE_FAILED` в stderr, exit 0                                              |
+| IT-09 | Файл без прав на чтение                       | `ERR_CLI_LINT_RESOLVE_FAILED` в stderr, exit 0                                              |
+| IT-10 | Частичный сбой: 1 валидный + 1 несуществующий | Валидный пролинчен, ошибка для несуществующего в stderr, exit по ошибкам линтинга           |
+| IT-11 | `--staged` без git-репозитория                | Ошибка в stderr, exit 0                                                                     |
+| IT-12 | `--staged` с staged `.ts` файлами             | Линтятся только staged файлы, exit по ошибкам                                               |
+| IT-13 | `--staged` + позиционные цели                 | Ошибка: флаги взаимоисключающие, exit 1                                                     |
+| IT-14 | `--autofix` с директорией                     | Исправлены dbc-ошибки во всех файлах, вывод `Auto-fixed: N error(s)`, exit по остатку       |
+| IT-15 | `--staged --autofix`                          | Autofix применён к staged файлам, exit по остатку                                           |
+| IT-16 | Директория с 1000+ файлов (дымовой тест)      | Завершается без падения, в разумное время                                                   |
+| IT-17 | Директория `node_modules/` передана явно      | Пустой отчёт (содержимое не обходится), exit 0                                              |
+| IT-18 | Все цели невалидны (3 несуществующих пути)    | 3 ошибки в stderr, пустой отчёт, exit 0                                                     |
+| IT-19 | Пути с пробелами и кириллицей                 | Корректная обработка, ошибки линтинга с правильными путями                                  |
+| IT-20 | Один `.go` файл без header                    | `ERR_CLI_LINT_MISSING_FILE` / `ERR_CLI_LINT_MISSING_CONSUMERS` в stdout, exit 1             |
+| IT-21 | Смешанная директория `.ts` + `.go`            | Обе группы пролинчены за один проход; `.go` — только текстовые ошибки, без `ERR_DBC_LINT_*` |
+| IT-22 | `--staged` со staged `.go` файлом             | `.go` файл пролинчен наравне с `.ts`                                                        |
 
 ### Unit: `DisablesCheck` (`disables.check.test.ts`)
 
@@ -914,7 +974,7 @@ cli/cmd/lint/
 
 ## 7. Module Decision Log
 
-- D-005 (scope) — Поддержка директорий: рекурсивный обход, `.ts`/`.tsx`, без флага `--recursive`
+- D-005 (scope) — Поддержка директорий: рекурсивный обход, `.ts`/`.tsx`, без флага `--recursive` (расширено D-013: + `.go`)
 - D-006 (scope) — resolveTargets: дедупликация, сортировка, игнор node_modules/скрытых/symlink, регистро-независимые расширения, ENOENT/EACCES → ошибки в errors[]
 - D-007 (scope) — TypeScript/Linter Disable Discipline: `DisablesCheck` реализует enforcement; каждое отключение обязано нести `D-\d+` ссылку
 - D-008 (module) — Invariant limit: `InvariantCountCheck` с порогом `--max-invariants=3` по умолчанию. JSDoc `@invariant` и регион `invariant:` считаются **раздельно** (разный scope). Каждый тип сравнивается с порогом независимо. Превышение → `ERR_CLI_LINT_TOO_MANY_INVARIANTS` (error) с указанием типа (JSDoc / region).
@@ -922,6 +982,7 @@ cli/cmd/lint/
 - D-010 (module) — Anchor consecutive START: `AnchorCheck` детектит два `#region START` подряд на одном уровне brace depth без промежуточного `#endregion END`. Ошибка на втором START → `ERR_CLI_LINT_ANCHOR_CONSECUTIVE_START`. Агент должен либо объединить регионы, либо закрыть первый.
 - D-011 (module) — Exclude glob filtering: `--exclude` опция с glob-паттернами для исключения файлов из линтинга. Дефолтные паттерны: `node_modules`, `__tests__`, `fixtures`, `dist`, `coverage`, `build`, `out`. Можно указать несколько пользовательских паттернов, они добавляются поверх дефолтных.
 - D-012 (module) — Anchor thinness: `AnchorThinCheck` проверяет, что регион содержит ≥ 2 meaningful строк кода. Регион с 0–1 строками кода — ошибка `ERR_CLI_LINT_ANCHOR_TOO_THIN`. Если регион оборачивает только комментарий (аннотацию на строке START или body-комментарии) — сообщение предлагает оставить комментарий и убрать обёртку. Порог 2 — осознанный минимум: одна строка кода не оправдывает накладных расходов региона (2 строки маркеров + контекст).
+- D-013 (module) — Поддержка `.go` на текстовом уровне (v1): `.go` добавлено в Supported Extensions. Текстовые проверки общие для всех расширений; JSDoc/AST-проверки (`DbcContractCheck`, `InvariantCountCheck`, `AnchorClassBodyCheck`, JSDoc-части `WordCountCheck`/`LanguageCheck`) `.go`-файл пропускают. Механизм пропуска: `LintCommand` выбирает набор проверок по расширению; границу file-header считает общий helper `FileHeaderEndLine` (`.go` — до `package`-клаузы). `DisablesCheck` для `.go` активен наравне с другими текстовыми проверками; его TS/ESLint-маркеры в реальном Go-коде практически не встречаются, поэтому на практике срабатываний нет. Распознавание Go-директив (`//nolint` и т.п.) появится вместе с правилом `golang-rules`. Решение уровня scope — cli D-019.
 - Все архитектурные решения — на уровне scope (D-001, D-002 в `cli.spec.md`).
 
 ## 8. Inter-Module Dependencies
@@ -949,21 +1010,28 @@ graph TD
   - `cli/cmd/lint/checks/invariant-count.check.ts`
   - `cli/cmd/lint/checks/anchor-class-body.check.ts`
   - `cli/cmd/lint/checks/anchor-thin.check.ts`
+  - `cli/cmd/lint/checks/word-count.check.ts`
+  - `cli/cmd/lint/checks/region-comment.check.ts`
+  - `cli/cmd/lint/utils/resolve-references.fn.ts`
+  - `cli/cmd/lint/utils/file-header-end.fn.ts` (NEW в Go-волне, D-013)
 - **Test files to be created:**
-  - `cli/cmd/lint/__tests__/lint.cmd.test.ts` (19 интеграционных сценариев — см. 6.1)
+  - `cli/cmd/lint/__tests__/lint.cmd.test.ts` (22 интеграционных сценария + exclude-фильтрация EX-01..EX-10 + Go-пропуск проверок UT-31..UT-36 с моком набора проверок — см. 6.1)
   - `cli/cmd/lint/__tests__/file-header.check.test.ts`
   - `cli/cmd/lint/__tests__/language.check.test.ts`
   - `cli/cmd/lint/__tests__/anchor.check.test.ts`
   - `cli/cmd/lint/__tests__/dbc-contract.check.test.ts`
   - `cli/cmd/lint/__tests__/disables.check.test.ts` (25 юнит-сценариев — см. 6.1)
-  - `cli/cmd/lint/__tests__/resolve-targets.test.ts` (24 юнит-сценария — см. 6.1)
+  - `cli/cmd/lint/__tests__/resolve-targets.test.ts` (26 юнит-сценариев — см. 6.1)
   - `cli/cmd/lint/__tests__/invariant-count.check.test.ts` (36 юнит-сценариев — см. 6.1)
   - `cli/cmd/lint/__tests__/anchor-class-body.check.test.ts` (67 юнит-сценариев — см. 6.1)
   - `cli/cmd/lint/__tests__/anchor-thin.check.test.ts` (см. 6.1)
+  - `cli/cmd/lint/__tests__/word-count.check.test.ts`
+  - `cli/cmd/lint/__tests__/region-comment.check.test.ts`
+  - `cli/cmd/lint/__tests__/file-header-end.test.ts` (UT-27..UT-30 + UT-28a, 5 юнит-сценариев — см. 6.1)
 - **Stack dependencies:**
   - Language: `TypeScript` (resolves to `ai/directives/coding/typescript-rules.xml`)
   - Test framework: `node:test` (resolves to `ai/directives/testing/node-test.xml`)
-- **Module Rules Additions:** None (scope-wide baseline достаточен)
+- **Module Rules Additions:** None (правил уровня scope достаточно)
 
 - **Open risks & validation needs:**
   - `refine dbc` (TSK-11) должен быть выполнен до реализации `DbcContractCheck`

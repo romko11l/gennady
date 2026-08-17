@@ -1,0 +1,439 @@
+<GoCodingRules keywords="golang, idiomatic_go, design_by_contract, doc_comments, pkg_go_dev, go_contract_format, error_wrapping, interfaces, composition, concurrency, ai_to_ai" type="coding-rules" ver="1.0">
+  <Mission>
+    Canonical rules for writing idiomatic Go for every execution-agent in the project. Applies to `.go` files in both repository contours (infra-golang D-001): a pure Go repository without Node, and a mixed monorepo where this rule governs `.go` files and `typescript-rules` governs `.ts`/`.tsx` files. This rule never requires Node tooling in the pure Go contour and never restates or overrides `typescript-rules`.
+
+    Goal: same as the TypeScript baseline — turn each created or modified Go file into an «Executable Specification»: intent, contract, and refactor hazards recoverable from the file alone, without chat history. The contract surface is the pkg.go.dev doc comment, extended with a machine-extractable tag block (see `AX_GO_CONTRACT_FORMAT`).
+
+    Machine checks are delegated, never duplicated (infra-golang D-002/D-003): formatting belongs to gofmt + goimports, mechanical lint to golangci-lint, type-checking to the compiler (`go build ./...`). This rule states ONLY what those tools do not enforce. Tool installation and version pinning live in `golang-setup` (D-009); test conventions live in `go-test`; neither is described here.
+
+    Sources (research-and-author): Effective Go (go.dev/doc/effective_go), Go Wiki CodeReviewComments (go.dev/wiki/CodeReviewComments), uber-go/guide, Go Doc Comments (go.dev/doc/comment). Where sources diverge, the chosen variant is stated in the axiom with rationale.
+
+    **Base axiom:** code will be read, parsed, and modified ONLY by other AI agents and AI IDEs (AI-to-AI ecosystem). Highest values: absolute predictability, semantic density, code introspectability. English is for code and intent: all identifiers, doc comments, and intent comments strictly in English.
+  </Mission>
+
+  <BeliefState>
+    <Axiom id="AX_GO_MACHINE_CHECKS_DELEGATION">
+      Never hand-enforce what the toolchain enforces. Formatting (indentation, import grouping, line structure) is owned by gofmt + goimports; mechanical style and vet-class findings are owned by golangci-lint (govet, staticcheck, errcheck, revive — one aggregator per infra-golang D-002, format-check included per D-003); type correctness is owned by `go build ./...`. This rule MUST NOT restate their checks; it references them. A rule that duplicates a machine check drifts out of sync with it and wastes review attention.
+    </Axiom>
+
+    <Axiom id="AX_GO_SCOPE_BOUNDARIES">
+      This rule does not describe: tool installation, version pinning, CI setup (→ `golang-setup`, owner of the D-009 version pin); test structure, table-driven conventions, assertions (→ `go-test`); git hooks (→ `git-setup`). When a concern belongs to one of those, reference the rule by name and stop. Single-owner rule: every convention has exactly one directive that owns its format.
+    </Axiom>
+
+    <Axiom id="AX_GO_MIXEDCAPS_NAMING">
+      MixedCaps or mixedCaps for all multiword names — never underscores (Effective Go). Initialisms keep consistent case: `URL` or `url`, never `Url`; `appID` not `appId` (CodeReviewComments). An unexported constant is `maxLength`, not `MaxLength` or `MAX_LENGTH`.
+    </Axiom>
+
+    <Axiom id="AX_GO_PACKAGE_NAMING">
+      Package names: lowercase, single-word, no underscores or mixedCaps; the base name of the source directory (Effective Go). Forbidden meaningless names: `util`, `common`, `misc`, `shared`, `lib`, `api`, `types`, `interfaces` (CodeReviewComments, uber-go/guide). No stutter: the package name is implicit context at the call site — `bufio.Reader`, not `bufio.BufReader`; `ring.New`, not `ring.NewRing`. Getters drop the `Get` prefix: field `owner` → getter `Owner()`, setter `SetOwner()` (Effective Go).
+    </Axiom>
+
+    <Axiom id="AX_GO_NAME_LENGTH_VS_SCOPE">
+      The further a name is used from its declaration, the more descriptive it must be (CodeReviewComments): single letters for loop indices and receivers; descriptive names for package-level and long-lived identifiers. Brevity is not a license for semantic noise — forbidden names that carry no business intent at any scope: `Manager`, `Helper`, `Data`, `Info`, `Wrapper` as type or package names. `OrderLifecycle` carries intent; `OrderManager` does not.
+    </Axiom>
+
+    <Axiom id="AX_GO_RECEIVER_DISCIPLINE">
+      Receiver names: short (one or two letters), the SAME name across all methods of a type; never `self`, `this`, `me` (CodeReviewComments). Receiver type: pointer when the method mutates, the struct is large, or it contains a `sync.Mutex`; value for small immutable types; when in doubt, pointer (CodeReviewComments). NEVER mix receiver types on one type — mixed receivers make the method set depend on addressability and break interface satisfaction silently.
+    </Axiom>
+
+    <Axiom id="AX_GO_NO_PREDECLARED_SHADOW">
+      Never shadow predeclared identifiers (`error`, `string`, `len`, `cap`, `new`, `make`, ...) with local names (uber-go/guide). Shadowing compiles and then breaks the next edit that needs the original meaning in the same scope.
+    </Axiom>
+
+    <Axiom id="AX_GO_ERROR_VALUES">
+      The error is the FINAL return value; never in-band sentinels like -1 or "" (CodeReviewComments). Error construction by need (uber-go/guide): no matching + static message → `errors.New` at the point of return; no matching + dynamic message → `fmt.Errorf`; caller must match + static → package-level sentinel `var ErrFoo = errors.New(...)`; caller must match + dynamic → exported custom type with the `Error` suffix implementing `error`. Sentinels use the `Err` prefix; error types the `Error` suffix — the name advertises the matching contract.
+    </Axiom>
+
+    <Axiom id="AX_GO_ERROR_WRAPPING">
+      At every boundary where context is added, wrap with `fmt.Errorf("[Trace-Prefix] lowercase message: %w", err)`; use `%w` when callers should match the cause with errors.Is/As, `%v` when the cause must stay opaque (uber-go/guide). Return the original error unchanged when there is nothing to add — wrapping without new information is noise. Sources diverge on message case and origin: CodeReviewComments requires error strings not capitalized and unpunctuated; Effective Go requires error strings to identify their origin. Resolution (this rule owns it): the Trace-Prefix `[Type.Method]` / `[funcName]` carries the origin; the message body after it stays lowercase and unpunctuated. Both constraints hold at once.
+    </Axiom>
+
+    <Axiom id="AX_GO_HANDLE_ERROR_ONCE">
+      Each error is handled exactly once (uber-go/guide): either wrap and return it, or log it and degrade gracefully — NEVER both (log-and-return double-reports the failure at every layer). Never discard an error with `_` (CodeReviewComments, Effective Go: «Always check error returns»); the rare justified discard carries an intent comment stating why the failure is impossible. No panic for normal error handling; panic is reserved for genuinely unrecoverable states, `os.Exit` / `log.Fatal` only in `main` — delegate to a `run()` function returning error (uber-go/guide).
+    </Axiom>
+
+    <Axiom id="AX_GO_INDENT_ERROR_FLOW">
+      Handle errors first; keep the normal path at minimal indentation (CodeReviewComments, Effective Go, uber-go/guide). No `else` after a branch that returns. Scope temporaries into the statement: `if err := f(); err != nil { ... }`. Deep nesting is a signal that special cases are not being drained early enough.
+    </Axiom>
+
+    <Axiom id="AX_GO_INTERFACES_CONSUMER_SIDE">
+      Interfaces belong to the package that CONSUMES the values, not the package that implements them (CodeReviewComments). Never define an interface ahead of a second consumer or "for mocking" — the consumer declares the smallest surface it needs. Keep interfaces small: one or two methods are normal (Effective Go); one-method interfaces take the method name + `-er` (`Reader`, `Writer`). Accept interfaces, return concrete structs: producers return the concrete type; consumers narrow via their own interface (CodeReviewComments). A pointer to an interface is almost never correct (uber-go/guide). Prove satisfaction at compile time next to the implementation: `var _ VendorGateway = (*HttpVendorGateway)(nil)` (Effective Go, uber-go/guide).
+    </Axiom>
+
+    <Axiom id="AX_GO_CONTEXT_FIRST">
+      `context.Context` is the first parameter, named `ctx`; never stored in a struct; never replaced by a custom context type; `context.Background()` only at true roots (CodeReviewComments). Context flows through the call stack; capturing it in state makes request-scoped values and cancellation outlive the request.
+    </Axiom>
+
+    <Axiom id="AX_GO_ZERO_VALUE_USEFUL">
+      Design types so the zero value is usable (Effective Go: zero `Buffer` is ready to use; zero `sync.Mutex` is unlocked). Declare zero values with `var` (`var t []string` — nil slice is valid and idiomatic; check emptiness with `len(s) == 0`, never `s == nil`, per uber-go/guide). Composite literals ALWAYS name fields; use `&amp;T{...}` over `new(T)` when initializing fields (uber-go/guide). Enums via `iota` start at 1 unless the zero value is a meaningful default (uber-go/guide).
+    </Axiom>
+
+    <Axiom id="AX_GO_BOUNDARY_COPIES">
+      Do not let callers mutate internal state through shared backing arrays or maps: copy slices and maps received as arguments or returned from stateful types when mutation isolation matters (uber-go/guide). Specify capacity when the size is known: `make([]T, 0, size)`, `make(map[K]V, hint)`.
+    </Axiom>
+
+    <Axiom id="AX_GO_NO_INIT_NO_GOROUTINE_LEAKS">
+      Avoid `init()`; if unavoidable it must be deterministic — no I/O, no reliance on ordering, no goroutines (uber-go/guide). Every goroutine has a documented exit: a stop signal (context cancellation or done channel) plus a way to wait for completion (`sync.WaitGroup`); a goroutine blocked forever is never collected (CodeReviewComments). Prefer synchronous functions — callers add concurrency trivially with `go`, removing baked-in concurrency is nearly impossible (CodeReviewComments).
+    </Axiom>
+
+    <Axiom id="AX_GO_CONCURRENCY_PRIMITIVES">
+      Share memory by communicating; do not communicate by sharing memory (Effective Go). Channels are unbuffered or size 1 — any other size demands written justification (uber-go/guide). `sync.Mutex` is a non-pointer field, NEVER embedded (embedding exports Lock/Unlock into the public API — uber-go/guide). Concurrent-use guarantees are part of the contract and MUST be stated in the doc comment: types are assumed single-goroutine unless documented otherwise; top-level functions are assumed safe for concurrent use (go.dev/doc/comment).
+    </Axiom>
+
+    <Axiom id="AX_GO_DOC_PACKAGE_COMMENT">
+      Every package has exactly ONE package comment, sitting directly above the `package` clause with no blank line, first sentence «Package x ...» (command packages: the capitalized program name, describing the program's behavior). Multi-file packages place it in one file only — several package comments get concatenated (go.dev/doc/comment, CodeReviewComments). The package comment sets expectations for the whole package; it is the module-level intent surface an agent reads first.
+    </Axiom>
+
+    <Axiom id="AX_GO_DOC_EXPORTED_ENTITIES">
+      Every exported (capitalized) name has a doc comment: a comment block immediately before the declaration, no blank line between. The first sentence starts with the entity name and is a complete sentence ending in a period — «Quote returns a double-quoted Go string literal representing s.» (go.dev/doc/comment, CodeReviewComments). Boolean results use «reports whether». Document what callers need, not the implementation: return-value meaning, special cases, zero-value semantics, concurrency guarantees. Deprecation is a paragraph starting with `Deprecated:` plus a recommendation of what to use instead. Non-trivial unexported declarations warrant the same treatment.
+    </Axiom>
+
+    <Axiom id="AX_GO_DOC_SYNTAX">
+      Doc comments use the pkg.go.dev subset of Markdown — no raw HTML, no font changes (go.dev/doc/comment): paragraphs are unindented spans; headings are `# ` lines (Go 1.19+); lists are indented bullet/numbered lines (no nesting); indented non-list spans render as code blocks — indentation is meaningful, accidental indentation corrupts rendering; doc links are `[Name]`, `[Name1.Name2]`, `[pkg.Name]`, `[*bytes.Buffer]`; bare URLs auto-link. Directive comments (`//go:generate`, `//tool:directive`) are not doc text: place them last, after a blank line; gofmt canonicalizes all of the above.
+    </Axiom>
+
+    <Axiom id="AX_GO_CONTRACT_FORMAT">
+      The machine-extractable Go contract format is owned by THIS rule (cli D-019: lint/orient parse `.go` textually, without Go AST). Grammar and tag semantics are defined in `DEF_GO_CONTRACT_GRAMMAR`; every example in this rule is valid under that grammar (self-consistency). Contract data lives in `//` line comments only, extractable by a line/regex parser:
+      - File level — header lines at the very top of the file, before the `package` clause: `// @file:` (mandatory), `// @consumers:`, `// @tasks:` (optional, omit rather than fabricate).
+      - Entity level — a tag block at the END of the doc comment, after the pkg.go.dev prose. The pkg.go.dev first sentence plays the role of `@purpose`: it is the compressed essence and MUST NOT be duplicated by a tag.
+
+      Tags exist to expose what prose does not encode: cross-file contract edges (`@implements`, `@see`), invariants, failure policy, side effects. Closed vocabulary and fixed order make the block deterministic to parse and to audit.
+    </Axiom>
+
+    <Axiom id="AX_GO_CONTRACT_EDGES">
+      Go interface satisfaction is structural — there is no `implements` keyword — so contract edges are declared explicitly. Implementation root: the doc comment keeps its own first-sentence purpose AND adds `@implements {InterfaceName} in path`. Member implementation: a method whose behavior matches the contract adds `@see {InterfaceName#MethodName} in path` and MAY keep the tag as its whole contract block. Behavior diverges (override) → write the full explicit contract; do not hide divergence behind `@see`. The member separator is `#` — shared with the TypeScript contract grammar so one regex family parses both languages (cli D-019 is text-level).
+    </Axiom>
+
+    <Axiom id="AX_GO_ANCHORS">
+      Structural anchors follow the same convention the repo lint enforces on every `//`-comment language: `// #region START_[CONTEXT]_[INTENT]` / `// #endregion END_[CONTEXT]_[INTENT]`, uppercase tokens, strict parity in one file. Names state WHY the block exists, never the syntax (`START_ENFORCE_RETRY_POLICY`, not `START_IF_ERR`). Wrap every non-trivial block with independent intent, side effects, or refactor risk; never wrap trivial guards or single actions. Payload (one of `purpose`, `invariant`, `failure mode`, ...) goes inline on the opening line when single, on following comment lines when several.
+    </Axiom>
+
+    <Axiom id="AX_GO_COMMENT_INTENT">
+      All comments are agent-authored machine comments: they add intent an agent cannot safely infer from syntax — purpose, consumer, invariant, side effect, failure mode, non-goal (closed payload vocabulary). Forbidden: narrating loops/branches/assignments; decorative prefixes (`// NOTE:`, `// IMPORTANT:`); duplicating the doc comment, the signature, or log messages. Comment iff removing it would hide a business rule, invariant, integration constraint, or refactor hazard — silence signals «no hidden policy here».
+    </Axiom>
+
+    <Axiom id="AX_GO_LOGGING">
+      Logging goes through `log/slog` — never bare `log.Print*` scattered through business code, never `fmt.Println`. Message format: `[Trace-Prefix] [stateA → stateB] description`; structured attributes as slog attrs, NEVER serialized into the message string. Density: entry points, important branches, external I/O, error paths; loops in aggregate. The Trace-Prefix in logs and in wrapped errors is the same token (`DEF_GO_TRACE_PREFIX`) — one grep recovers the full failure path.
+    </Axiom>
+  </BeliefState>
+
+  <Definitions>
+    <Definition id="DEF_GO_TRACE_PREFIX">Trace-Prefix format: `[TypeName.MethodName]` for methods, `[funcName]` for plain functions. Used in every wrapped error message and every log message.</Definition>
+    <Definition id="DEF_GO_CONTRACT_GRAMMAR">
+      Textual contract grammar (owner: this rule, per cli D-019). All constructs are `//` line comments, extractable by a line/regex parser.
+
+      File header (top of file, before the `package` clause):
+      ```
+      // @file: &lt;what the file holds&gt;
+      // @consumers: &lt;ConsumerName&gt;                  // optional
+      // @tasks: &lt;TSK-NN&gt;[, &lt;TSK-NN&gt;...]      // optional
+      ```
+      File-level tags use a colon and are matched by `^// @(file|consumers|tasks):`.
+
+      Entity contract (doc comment on a declaration):
+      ```
+      // &lt;EntityName&gt; &lt;verb phrase — complete sentence ending in a period.&gt;
+      // [&lt;optional prose paragraphs, pkg.go.dev syntax per AX_GO_DOC_SYNTAX&gt;]
+      //
+      // @consumers &lt;Name&gt;                          // only when diverging from file level
+      // @implements {&lt;InterfaceName&gt;} in &lt;path&gt;
+      // @invariant &lt;constraint&gt;                    // repeatable
+      // @pre &lt;hidden precondition&gt;
+      // @param &lt;name&gt; &lt;role&gt;                 // repeatable, one per parameter that needs it
+      // @returns &lt;business purpose of the result&gt;
+      // @errors &lt;failure condition&gt;                // repeatable
+      // @post &lt;state guarantee after the call&gt;
+      // @sideEffect &lt;externally visible effect&gt;
+      // @see {&lt;InterfaceName#MethodName&gt;} in &lt;path&gt;
+      ```
+      Rules: entity tags have NO colon; tag order is fixed as listed; every tag is optional, the listed relative order is mandatory; the tag block is separated from prose by one `//` blank comment line; `@see` as the only tag is valid (member implementation) — on a runtime-bearing root it is forbidden (use first sentence + `@implements`). Entity tags are matched by `^// @(consumers|implements|invariant|pre|param|returns|errors|post|sideEffect|see)\b`.
+
+      Tag semantics:
+      - `@implements` — required on an exported type that directly satisfies a named interface; one per implemented contract.
+      - `@invariant` — resilience policy, ordering guarantees, zero-value or concurrency guarantees a modifying agent must preserve.
+      - `@pre` — ONLY hidden preconditions not expressible in the signature.
+      - `@param` — one coherent role description; never restates the Go type.
+      - `@returns` — WHY the caller needs the value; for multi-result functions clarify roles.
+      - `@errors` — which failures produce a non-nil error (sentinel, wrapped boundary, panic-free guarantee).
+      - `@post` — state guarantees not encoded by `@returns` or the signature.
+      - `@sideEffect` — network, filesystem, process, shared-state mutation, emitted events.
+      - `@see` — direct member implementation of a contract member with matching behavior.
+    </Definition>
+    <Definition id="DEF_GO_COMPLEXITY_TRIGGER">
+      Complex (triggers non-trivial anchors + the full optional tag set) if any: network/file/process I/O; shared-state mutation; retry/fallback/error translation; concurrency, locking, batching. OR any two of: multiple decision points, hidden pre/postconditions, nested control flow, non-local refactor hazard.
+    </Definition>
+    <Definition id="DEF_GO_ALLOWED_COMMENT_PAYLOAD">
+      Closed vocabulary for machine comments: `purpose`, `consumer`, `invariant`, `side effect`, `failure mode`, `non-goal`. Inside tests, additionally `contract` and `observation focus` (per `go-test`, inheriting testing-common).
+    </Definition>
+  </Definitions>
+
+  <CodePatterns>
+    <Pattern id="PT_GO_FILE_HEADER_AND_DATA_TYPE">
+      <Intent>File header before the package clause; data type with first-sentence purpose, zero-value note, named fields.</Intent>
+      <Snippet language="go">
+        ```go
+        // @file: ERP catalog item shape shared across the synchronization pipeline.
+        // @consumers: ErpSynchronizationWorker
+        // @tasks: TSK-4231
+
+        package syncpipe
+
+        import "time"
+
+        // ErpCatalogItem is a normalized response from an external ERP catalog.
+        // The zero value is not usable: ID and SyncedAt are set by the decoder.
+        //
+        // @invariant ID format: 'ERP-12345'.
+        type ErpCatalogItem struct {
+            // ID is the unique item identifier in the ERP.
+            ID string
+            // SyncedAt is the timestamp of the last synchronization.
+            SyncedAt time.Time
+        }
+        ```
+      </Snippet>
+      <Why>File context declared once at the top; entity doc comments start with the entity name per pkg.go.dev; the invariant that a parser must survive a refactor is a machine-extractable tag.</Why>
+    </Pattern>
+
+    <Pattern id="PT_GO_CONSUMER_SIDE_INTERFACE">
+      <Intent>Interface declared by the consumer package; doc comments carry the resilience policy as tags.</Intent>
+      <Snippet language="go">
+        ```go
+        // @file: Contract surface for vendor reservation integration.
+        // @consumers: OrderFulfillmentPipeline
+
+        package ports
+
+        import "context"
+
+        // VendorGateway is the outbound port for interacting with a vendor API.
+        //
+        // @invariant Retry Policy: idempotent operations are retried by the caller up to 3 times.
+        // @invariant Error Policy: transport failures are wrapped with %w before crossing the boundary.
+        type VendorGateway interface {
+            // ReserveStock synchronously locks stock at the vendor warehouse.
+            //
+            // @param idempotencyKey UUIDv4 key preventing duplicated reservations across retries.
+            // @returns Internal identifier of the created reservation in the vendor system.
+            // @errors ErrVendorOutOfStock when the item is unavailable at the vendor.
+            // @sideEffect Network: POST /v2/reservations.
+            ReserveStock(ctx context.Context, idempotencyKey string) (string, error)
+        }
+        ```
+      </Snippet>
+      <Why>Consumer-side interface per `AX_GO_INTERFACES_CONSUMER_SIDE`; `ctx` first per `AX_GO_CONTEXT_FIRST`; error contract explicit via `@errors`; the first sentence is the purpose — no redundant tag.</Why>
+    </Pattern>
+
+    <Pattern id="PT_GO_IMPLEMENTATION_WITH_WRAP_AND_ANCHOR">
+      <Intent>Implementation root with `@implements`, member with `@see`, Trace-Prefixed %w-wrapping, single-payload anchor, slog state transitions.</Intent>
+      <Snippet language="go">
+        ```go
+        // @file: HTTP implementation of the VendorGateway port.
+        // @consumers: OrderFulfillmentPipeline
+        // @tasks: TSK-1187
+
+        package vendor
+
+        import (
+            "context"
+            "fmt"
+            "log/slog"
+            "net/http"
+
+            "example.com/shop/internal/ports"
+        )
+
+        // Compile-time satisfaction proof per AX_GO_INTERFACES_CONSUMER_SIDE.
+        var _ ports.VendorGateway = (*HTTPVendorGateway)(nil)
+
+        // HTTPVendorGateway adapts the vendor HTTP API to the VendorGateway port.
+        //
+        // @implements {VendorGateway} in internal/ports/vendor.go
+        type HTTPVendorGateway struct {
+            client *http.Client
+            log    *slog.Logger
+        }
+
+        // ReserveStock locks stock at the vendor warehouse over HTTP.
+        //
+        // @see {VendorGateway#ReserveStock} in internal/ports/vendor.go
+        func (g *HTTPVendorGateway) ReserveStock(ctx context.Context, idempotencyKey string) (string, error) {
+            g.log.DebugContext(ctx, "[HTTPVendorGateway.ReserveStock] [idle → reserving]")
+
+            // #region START_VENDOR_API_CALL — invariant: vendor deduplicates retries only when X-Idempotency-Ref is preserved exactly
+            req, err := http.NewRequestWithContext(ctx, http.MethodPost, "/v2/reservations", nil)
+            if err != nil {
+                return "", fmt.Errorf("[HTTPVendorGateway.ReserveStock] build reservation request: %w", err)
+            }
+            req.Header.Set("X-Idempotency-Ref", idempotencyKey)
+
+            res, err := g.client.Do(req)
+            if err != nil {
+                return "", fmt.Errorf("[HTTPVendorGateway.ReserveStock] post reservation: %w", err)
+            }
+            defer res.Body.Close()
+            // #endregion END_VENDOR_API_CALL
+
+            g.log.InfoContext(ctx, "[HTTPVendorGateway.ReserveStock] [reserving → reserved]")
+            return decodeReservationID(res)
+        }
+        ```
+      </Snippet>
+      <Why>All mandatory protocols together: file header, satisfaction proof, `@implements` on the root, `@see` on the member, errors wrapped with Trace-Prefix + `%w` and handled once (returned, not logged-and-returned), anchor names the policy not the syntax.</Why>
+    </Pattern>
+
+    <Pattern id="PT_GO_PKG_DOCS_SYNTAX">
+      <Intent>Package comment plus doc-comment rendering features an agent is expected to use: heading, list, code block, doc link, deprecation.</Intent>
+      <Snippet language="go">
+        ```go
+        // @file: Token-bucket rate limiting for outbound vendor calls.
+        // @consumers: HTTPVendorGateway
+
+        // Package ratelimit provides token-bucket rate limiting for outbound
+        // vendor calls.
+        //
+        // # Usage
+        //
+        // Construct a Limiter and call Allow before each request:
+        //
+        //	lim := ratelimit.New(10, time.Second)
+        //	if !lim.Allow() {
+        //	    return ErrRateLimited
+        //	}
+        //
+        // A Limiter is safe for concurrent use by multiple goroutines.
+        // See [ports.VendorGateway] for the call sites it protects.
+        package ratelimit
+
+        // ErrRateLimited is returned when the bucket is exhausted.
+        //
+        // Deprecated: use [Limiter.Wait] with context cancellation instead.
+        var ErrRateLimited = errors.New("ratelimit: bucket exhausted")
+        ```
+      </Snippet>
+      <Why>First sentence «Package x ...»; concurrency guarantee documented per go.dev/doc/comment; error string identifies origin via the package prefix and stays lowercase per `AX_GO_ERROR_WRAPPING`; doc links resolve on pkg.go.dev.</Why>
+    </Pattern>
+  </CodePatterns>
+
+  <AntiPatterns>
+    <AntiPattern id="AP_GO_STUTTER_GETTERS_FAT_INTERFACE">
+      <Bad>`package chubby` exporting `type ChubbyFile`; getter `GetOwner()`; interface `VendorAPI` with 12 methods declared next to its only implementation «for mocking».</Bad>
+      <WhyBad>Stutter violates `AX_GO_PACKAGE_NAMING`; `Get` prefix violates the getter convention (Effective Go); producer-side fat interface violates `AX_GO_INTERFACES_CONSUMER_SIDE` — the consumer cannot narrow the surface and every refactor of the implementation touches the «contract».</WhyBad>
+      <Good language="go">
+        ```go
+        // File is a handle to an open chubby cell.
+        type File struct{ /* ... */ }
+
+        // Owner returns the current owner of the cell.
+        func (f *File) Owner() string { return f.owner }
+
+        // In the consumer package:
+        // StockReserver is the slice of vendor behavior the checkout flow needs.
+        type StockReserver interface {
+            ReserveStock(ctx context.Context, idempotencyKey string) (string, error)
+        }
+        ```
+      </Good>
+    </AntiPattern>
+
+    <AntiPattern id="AP_GO_LOG_AND_RETURN_DISCARD">
+      <Bad>`res, err := do(req); if err != nil { log.Printf("reserve failed: %v", err); return "", err }`; elsewhere `_ = file.Close()` without comment; error text `"Failed to reserve stock."`.</Bad>
+      <WhyBad>Log-and-return double-reports the error at every layer (`AX_GO_HANDLE_ERROR_ONCE`); bare `log.Printf` bypasses the structured logger (`AX_GO_LOGGING`); bare discard without justification violates CodeReviewComments «Do not discard errors»; capitalized punctuated message with no origin violates `AX_GO_ERROR_WRAPPING`.</WhyBad>
+      <Good language="go">
+        ```go
+        res, err := g.client.Do(req)
+        if err != nil {
+            return "", fmt.Errorf("[HTTPVendorGateway.ReserveStock] post reservation: %w", err)
+        }
+        defer func() {
+            // failure mode: close error on a drained response body is unrecoverable and carries no data
+            _ = res.Body.Close()
+        }()
+        ```
+      </Good>
+    </AntiPattern>
+
+    <AntiPattern id="AP_GO_ELSE_AFTER_ERROR">
+      <Bad>`if err != nil { return err } else { // 40 lines of happy path }` — happy path indented one level for no reason.</Bad>
+      <WhyBad>Violates `AX_GO_INDENT_ERROR_FLOW`: the else adds nesting without a policy, pushing the normal path off the left margin where a reader scans for it.</WhyBad>
+      <Good language="go">
+        ```go
+        if err != nil {
+            return "", fmt.Errorf("[syncCatalog] fetch page: %w", err)
+        }
+        // happy path at minimal indentation
+        ```
+      </Good>
+    </AntiPattern>
+
+    <AntiPattern id="AP_GO_EMBEDDED_MUTEX_LEAKED_GOROUTINE">
+      <Bad>`type Cache struct { sync.Mutex; ... }`; `go func() { for msg := range ch { handle(msg) } }()` with no cancellation path.</Bad>
+      <WhyBad>Embedded mutex exports Lock/Unlock into the public API (`AX_GO_CONCURRENCY_PRIMITIVES`, uber-go/guide); the goroutine has no documented exit and is never collected once `ch` stops receiving (`AX_GO_NO_INIT_NO_GOROUTINE_LEAKS`, CodeReviewComments).</WhyBad>
+      <Good language="go">
+        ```go
+        // Cache memoizes decoded catalog items. It is safe for concurrent use.
+        type Cache struct {
+            mu    sync.Mutex
+            items map[string]ErpCatalogItem
+        }
+
+        // run forwards messages until ctx is cancelled; the returned channel
+        // closes when the goroutine exits.
+        func (w *Worker) run(ctx context.Context) &lt;-chan struct{} { /* ... */ }
+        ```
+      </Good>
+    </AntiPattern>
+  </AntiPatterns>
+
+  <VerificationHooks>
+    <Hook id="HOOK_GO_BUILD">
+      <Purpose>Code compiles; the compiler is the type-checker (infra-golang §2.2).</Purpose>
+      <Command>go build ./...</Command>
+      <Expected>Exit 0; no output.</Expected>
+    </Hook>
+    <Hook id="HOOK_GO_LINT">
+      <Purpose>Single aggregator run: govet, staticcheck, errcheck, revive, plus gofmt/goimports format-check (D-002, D-003). Version pin and config are owned by `golang-setup` (D-009) — this rule does not restate them.</Purpose>
+      <Command>golangci-lint run</Command>
+      <Expected>Exit 0; no findings.</Expected>
+    </Hook>
+    <Hook id="HOOK_GO_FORMAT">
+      <Purpose>Spot format-check independent of the aggregator config.</Purpose>
+      <Command>gofmt -l .</Command>
+      <Expected>Empty output (no files listed).</Expected>
+    </Hook>
+    <Hook id="HOOK_GO_ANCHOR_PAIRING">
+      <Purpose>Anchor parity on Go files: every `// #region START_X` has `// #endregion END_X` in the same file.</Purpose>
+      <Command>rg --follow --no-heading -n "#(region|endregion)\s+(START|END)_[A-Z0-9_]+" -g '*.go'</Command>
+      <Expected>For every `START_NAME` there is a matching `END_NAME` in the same file; counts equal per file.</Expected>
+    </Hook>
+    <Hook id="HOOK_GO_CONTRACT_HEADER">
+      <Purpose>Textual contract surface present: file header on every changed `.go` file; entity tags well-formed per `DEF_GO_CONTRACT_GRAMMAR`.</Purpose>
+      <Command>rg --follow --no-heading -n "^// @(file|consumers|tasks):|^// @(consumers|implements|invariant|pre|param|returns|errors|post|sideEffect|see)\b" -g '*.go'</Command>
+      <Expected>Every changed `.go` file yields a `// @file:` line; every matched entity tag follows the grammar (order, no colon, `{Name}`/`{Name#Member} in path` shapes for `@implements`/`@see`).</Expected>
+    </Hook>
+  </VerificationHooks>
+
+  <RewardCriteria>
+    ✅ File starts with the `// @file:` header (`// @consumers:` / `// @tasks:` when known), before the `package` clause.
+    ✅ Every package has one «Package x ...» comment; every exported name has a doc comment whose first sentence starts with the name and ends in a period.
+    ✅ Contract tags follow `DEF_GO_CONTRACT_GRAMMAR`: fixed order, no colon, `@implements`/`@see` in `{Name} in path` / `{Name#Member} in path` form; `@see` never replaces the purpose on a runtime-bearing root.
+    ✅ Errors: final return value; wrapped with `%w` + Trace-Prefix at context boundaries; handled once; never discarded silently; sentinels `Err`-prefixed, error types `Error`-suffixed.
+    ✅ Interfaces small and consumer-side; satisfaction proven with `var _ Iface = (*T)(nil)`; no pointer-to-interface; concrete types returned from producers.
+    ✅ Normal path flush left; no `else` after `return`; temporaries scoped into `if`/`switch` initializers.
+    ✅ Receivers: consistent short name per type, single receiver-kind per type, never `self`/`this`/`me`.
+    ✅ `ctx` first parameter, never stored in structs; goroutines have documented exit and wait path; mutexes non-pointer non-embedded; channels unbuffered or size 1.
+    ✅ Zero values usable or documented; composite literals name fields; nil-slice idiom; `iota` enums start at 1 unless zero is the default.
+    ✅ Anchors on non-trivial blocks, intent-named, strictly paired; comments carry closed-vocabulary intent and never restate syntax.
+    ✅ Logs via `log/slog` with `[Trace-Prefix] [stateA → stateB]` messages and structured attributes.
+
+    ❌ Machine-check restatement: hand-formatting against gofmt, or rules duplicating golangci-lint findings.
+    ❌ Stuttering names (`bufio.BufReader`), `Get`-prefixed getters, meaningless package names (`util`, `common`).
+    ❌ Log-and-return, `_`-discarded errors without justification, panic for control flow, `os.Exit` outside `main`.
+    ❌ Producer-side interfaces defined «for mocking» ahead of a second consumer; fat interfaces; mixed receiver kinds on one type.
+    ❌ `init()` with I/O or goroutines; leaked goroutines without cancellation; embedded mutexes.
+    ❌ Doc comments that do not start with the entity name; contract tags out of order or colon-suffixed; `@see` on a runtime-bearing root.
+    ❌ Shadowing predeclared identifiers; unnamed fields in composite literals; empty-slice literal where nil is idiomatic.
+    ❌ Installation, version pinning, or test conventions described here instead of referenced from `golang-setup` / `go-test`.
+    ❌ Any Node-tooling requirement for the pure Go contour; any restatement of `typescript-rules` for `.ts` files.
+  </RewardCriteria>
+</GoCodingRules>

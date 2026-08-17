@@ -122,6 +122,13 @@ graph TD
     TSK-71[TSK-71: resolveDiscussion port+adapter (vcs)]
     TSK-71 --> TSK-72
     TSK-72[TSK-72: vcs-reply resolve/reopen (cli)]
+    TSK-95[TSK-95: author golang-rules.xml (infra-golang)] --> TSK-98
+    TSK-96[TSK-96: author go-test.xml (infra-golang)] --> TSK-98
+    TSK-97[TSK-97: author golang-setup.xml (infra-golang)] --> TSK-98
+    TSK-98[TSK-98: регистрация Go-правил в knowledge.xml (infra-golang)] --> TSK-99
+    TSK-98 --> TSK-100
+    TSK-99[TSK-99: lint — поддержка .go (cli)]
+    TSK-100[TSK-100: orient — индексация .go (cli)]
 ```
 
 ## Tracker Index
@@ -129,7 +136,7 @@ graph TD
 | Scope | Type    | Tracker                 | Tasks | Done  |
 | ----- | ------- | ----------------------- | ----- | ----- |
 | dbc   | library | [README](dbc/README.md) | 14    | 14/14 |
-| cli   | product | [README](cli/README.md) | 24    | 23/24 |
+| cli   | product | [README](cli/README.md) | 26    | 23/26 |
 
 | vcs | product | [README](vcs/README.md) | 7 | 7/7 |
 
@@ -137,7 +144,12 @@ graph TD
 | agent-mon-cli | product | [README](agent-mon-cli/README.md) | 4 | 0/4 |
 | infra-npm-publish | infrastructure | [README](infra-npm-publish/README.md) | 3 | 3/3 |
 | agent-run | library | [README](agent-run/README.md) | 3 | 3/3 |
+| infra-golang | infrastructure | [README](infra-golang/README.md) | 4 | 1/4 |
 
 ## Decision Log
 
-None — all default choices.
+### 2026-08-16 — Волна infra-golang: нумерация, bootstrap, внешние prerequisites
+
+- **Legacy-нумерация продолжается:** плоские TSK-NN (max реальный = TSK-94; TSK-98 встречается в старых файлах как prose-ссылка на внешний проект, TSK-999 — тестовая фикстура; коллизий с файлами тикетов нет). Per-scope префиксы из актуальной scaffold-директивы в этом репо не внедрены — сохраняем существующую схему: `tasks/<scope>/<module>/<module>.task-NN.md`.
+- **Research bootstrap сложен в authoring-тикеты:** строка bootstrap «источники для research-and-author (WebFetch)» из спеки infra-golang §9 не выделена в отдельный тикет — research является первым шагом authoring-фаз TSK-95/96/97.
+- **Внешние prerequisites — не тикеты:** Go toolchain (operator-action), бинари golangci-lint/lefthook (external-prereq-scope), адаптация `sdd verify` под Go (D-008) — зафиксированы в Notes трекера infra-golang.
