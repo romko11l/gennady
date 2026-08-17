@@ -144,7 +144,7 @@ graph TD
 | agent-mon-cli | product | [README](agent-mon-cli/README.md) | 4 | 0/4 |
 | infra-npm-publish | infrastructure | [README](infra-npm-publish/README.md) | 3 | 3/3 |
 | agent-run | library | [README](agent-run/README.md) | 3 | 3/3 |
-| infra-golang | infrastructure | [README](infra-golang/README.md) | 4 | 0/4 |
+| infra-golang | infrastructure | [README](infra-golang/README.md) | 4 | 1/4 |
 
 ## Decision Log
 

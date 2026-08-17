@@ -693,6 +693,7 @@
       | `verified` | `<tool>@<version> <summary>` | `config` kind: third-party API confirmed |
       | `ver` | `<cmd> → pass|fail exit=<N>` | once per phase, closing run (always present) |
       | `BLOCKED` | `<cause>` | phase ended `[!] BLOCKED` |
+      | `sync` | `<scope>+root` | orchestrator at Round close: tracker sync (`tasks/<scope>/README.md` + `tasks/README.md`) completed |
       | `DONE` | (no tail) | terminal line of phase or Round close (always present) |
 
       Round structure:

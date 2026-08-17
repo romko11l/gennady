@@ -43,7 +43,7 @@ graph TD
 
 | Task-ID                           | Title                                          | Module | Dependencies           | Status     | Reopens |
 | --------------------------------- | ---------------------------------------------- | ------ | ---------------------- | ---------- | ------- |
-| [TSK-95](infra-golang.task-95.md) | author `ai/directives/coding/golang-rules.xml` | —      | None                   | `[ ]` TODO | 0       |
+| [TSK-95](infra-golang.task-95.md) | author `ai/directives/coding/golang-rules.xml` | —      | None                   | `[x]` DONE | 0       |
 | [TSK-96](infra-golang.task-96.md) | author `ai/directives/testing/go-test.xml`     | —      | None                   | `[ ]` TODO | 0       |
 | [TSK-97](infra-golang.task-97.md) | author `ai/directives/infra/golang-setup.xml`  | —      | None                   | `[ ]` TODO | 0       |
 | [TSK-98](infra-golang.task-98.md) | регистрация трёх Go-правил в `knowledge.xml`   | —      | TSK-95, TSK-96, TSK-97 | `[ ]` TODO | 0       |

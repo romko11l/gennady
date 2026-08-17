@@ -5,7 +5,7 @@
 ## 1. Meta
 
 - **Task-ID:** TSK-95
-- **Status:** [ ] TODO
+- **Status:** [x] DONE
 - **Purpose:** Написать coding-правило `golang-rules.xml` (research-and-author): идиоматичный Go, doc-конвенции pkg.go.dev, текстовый формат Go-контрактов (владелец формата — это правило, cli D-019)
 - **Scope:** `infra-golang`
 - **Module:** —
@@ -26,7 +26,7 @@
 
 | ID  | Kind | Deps | Status |
 | --- | ---- | ---- | ------ |
-| P1  | doc  | —    | [ ]    |
+| P1  | doc  | —    | [x]    |
 
 <!--/SECTION:PHASES_OVERVIEW-->
 
@@ -144,12 +144,31 @@
 
 #### P1
 
-- [ ] `[<ts>]` ver `<command>` → `<pass|fail>` [`exit=<code>`]
-- [ ] `[<ts>]` DONE
-      **Handoff →** artifacts: []; decisions: []; open: []
+- [x] `2026-08-17T08:22:36Z` discovery file `ai/directives/coding/golang-rules.xml` уже существует с полным содержимым (resume после падения предыдущего агента); XML не well-formed: сырой `&` в `&T{...}` (line 68, col 330) и сырой `<` в `<-chan` (line 379)
+- [x] `2026-08-17T08:22:36Z` tried `prettier --write specs/infra-golang/infra-golang.spec.md` → предыдущий агент чинил pre-existing format drift в спеке (content-preserving); правка применена до падения, в этой сессии не повторялась
+- [x] `2026-08-17T08:24:00Z` decision research_sources=Effective Go (go.dev/doc/effective_go), Go Wiki CodeReviewComments (go.dev/wiki/CodeReviewComments), uber-go/guide, Go Doc Comments (go.dev/doc/comment) ← research выполнен через WebFetch в предыдущей сессии; источники перечислены явно per BDD «Research источников без фабрикации»
+- [x] `2026-08-17T08:24:30Z` ver python3 -c "import xml.etree.ElementTree as ET; ET.parse('ai/directives/coding/golang-rules.xml')" → pass exit=0
+- [x] `2026-08-17T08:26:00Z` ver /gennady/ai/skills/sdd-execute/scripts/sdd verify ai/directives/coding/golang-rules.xml → pass exit=0
+- [x] `2026-08-17T08:26:00Z` ver npm run type-check → pass exit=0
+- [x] `2026-08-17T08:26:00Z` ver npx tsx ~/Developer/gennady/cli/gennady.ts lint ai/directives/coding/golang-rules.xml → pass exit=0
+- [x] `2026-08-17T08:26:00Z` ver npm run test → pass exit=0
+- [x] `2026-08-17T08:30:53Z` ver test -f ai/directives/coding/golang-rules.xml → pass exit=0
+- [x] `2026-08-17T08:30:53Z` ver grep -q "pkg.go.dev" ai/directives/coding/golang-rules.xml → pass exit=0
+- [x] `2026-08-17T08:30:53Z` ver grep -q "golangci-lint" ai/directives/coding/golang-rules.xml && grep -q "gofmt" ai/directives/coding/golang-rules.xml → pass exit=0
+- [x] `2026-08-17T08:30:53Z` ver npm run format:check → pass exit=0
+- [x] `2026-08-17T08:30:53Z` DONE
+      **Handoff →** artifacts: [ai/directives/coding/golang-rules.xml]; decisions: [contract-format-owner=golang-rules (cli D-019), machine-checks-delegated=golangci-lint+gofmt/goimports (D-002/D-003), boundaries=golang-setup+go-test referenced-not-described, research_sources=Effective Go+CodeReviewComments+uber-go/guide+go.dev/doc/comment]; open: []
 
 #### Round close
 
-- [ ] `[<ts>]` DONE
+- [x] `2026-08-17T08:32:24Z` sync infra-golang+root
+- [x] `2026-08-17T08:32:24Z` DONE
+
+#### Post-audit remediation (audit R1 = PASS, minor findings; operator approved inline fixes)
+
+- [x] `2026-08-17T08:55:36Z` F-01: doc-link `[VendorGateway]` → `[ports.VendorGateway]` в PT_GO_PKG_DOCS_SYNTAX (golang-rules.xml) — cross-package ссылка не резолвилась на pkg.go.dev
+- [x] `2026-08-17T08:55:36Z` F-02: добавлен `// @file:`-заголовок в сниппет PT_GO_PKG_DOCS_SYNTAX — self-consistency примера с грамматикой правила
+- [x] `2026-08-17T08:55:36Z` F-03: токен `sync` добавлен в канонический словарь Execution Log (scaffold.directive.xml TASKS_README_STRUCTURE) — легализована существующая практика Round close
+- [x] `2026-08-17T08:55:36Z` F-04 (info): предложение о repair-токене отклонено — событие фиксируется этим блоком; отдельный токен не вводится
 
 <!--/SECTION:EXECUTION_LOG-->

@@ -5,6 +5,7 @@
 ## scope-type
 
 infrastructure
+
 <!--/SECTION:SCOPE_TYPE-->
 
 <!--SECTION:VISION-->
@@ -12,6 +13,7 @@ infrastructure
 ## 1. Vision
 
 Go-проект под SDD получает воспроизводимый стек без Node-зависимостей в самом проекте: один линтер-агрегатор, stdlib-тесты и один словарь команд на всех — хуки гоняют быстрое подмножество, полный check одинаков локально и в CI.
+
 <!--/SECTION:VISION-->
 
 <!--SECTION:DIAGRAMS-->
@@ -36,6 +38,7 @@ flowchart LR
 ```
 
 Один и тот же полный `check-command` гоняется перед push и в CI. Pre-commit хук (lefthook/husky) запускает только быстрое подмножество — lint + format-check: `go test -race` на каждый коммит слишком медленный, и хук начнут обходить через `--no-verify`.
+
 </details>
 <!--/SECTION:DIAGRAMS-->
 
@@ -94,6 +97,7 @@ go build ./... && go test -race -count=1 ./... && golangci-lint run ./... && tes
 ```
 
 Mixed-монорепо: те же команды, но из корня Go-модуля (`services/<go-svc>/`); husky-хук в корне репо делает `cd services/<go-svc> && golangci-lint run ./... && test -z "$(gofmt -l .)"`.
+
 <!--/SECTION:WORKFLOW_EXAMPLE-->
 
 <!--SECTION:FILE_STRUCTURE-->
@@ -164,6 +168,7 @@ File Mapping:
 | check-command     | `go build ./... && go test -race -count=1 ./... && golangci-lint run ./... && test -z "$(gofmt -l .)"` |
 
 `check-command` собран по `CheckPhaseOrder` (typecheck → test → lint → format; определён в `ai/directives/knowledge.xml`). Форматтеры включены в `.golangci.yml`, поэтому lint-command дополнительно ловит неформатированный код; отдельный format-command оставлен как быстрая ранняя проверка.
+
 <!--/SECTION:VERIFICATION_COMMANDS-->
 
 <!--SECTION:DECISION_LOG-->
